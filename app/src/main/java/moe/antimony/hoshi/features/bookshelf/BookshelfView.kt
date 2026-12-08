@@ -208,6 +208,7 @@ fun BookshelfView(
     pendingImportUri: Uri? = null,
     onPendingImportConsumed: () -> Unit = {},
     onOpenReader: (String, Boolean) -> Unit,
+    onOpenComics: (() -> Unit)? = null,
     refreshKey: Int = 0,
     layoutSpec: MainShellLayoutSpec,
     modifier: Modifier = Modifier,
@@ -379,6 +380,7 @@ fun BookshelfView(
         onSetShelfBookOrder = booksViewModel::setShelfBookOrder,
         onImportFiles = ::launchBookImporter,
         onImportFolder = ::launchBookFolderImporter,
+        onOpenComics = onOpenComics,
         onOpenBook = booksViewModel::openBook,
         onRefreshRemoteBooks = booksViewModel::refreshRemoteBooks,
         onImportRemoteBook = { entry ->
@@ -1049,6 +1051,7 @@ internal fun BooksTab(
     onSetShelfBookOrder: (BookShelf, List<String>?) -> Unit,
     onImportFiles: (String?) -> Unit,
     onImportFolder: (String?) -> Unit,
+    onOpenComics: (() -> Unit)? = null,
     onOpenBook: (BookEntry) -> Unit,
     onRefreshRemoteBooks: () -> Unit,
     onImportRemoteBook: (RemoteBookEntry) -> Unit,
@@ -1642,6 +1645,7 @@ internal fun BooksTab(
                         onImportFiles = { onImportFiles(openedSection?.shelfName) },
                         onImportFolder = { onImportFolder(openedSection?.shelfName) },
                         onCreateShelf = onCreateShelf.takeIf { openedSection == null },
+                        onOpenComics = onOpenComics,
                     )
                 }
                 if (state.isSelecting && !fileTaskBlocked) {

@@ -7,6 +7,10 @@ import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 import moe.antimony.hoshi.features.bookshelf.AndroidBookshelfRepository
 import moe.antimony.hoshi.features.bookshelf.BookshelfRepository
+import moe.antimony.hoshi.features.comic.ComicOfflineOcrEngine
+import moe.antimony.hoshi.features.comic.ComicVisionOcrEngine
+import moe.antimony.hoshi.features.comic.MlKitJapaneseOcrEngine
+import moe.antimony.hoshi.features.comic.VisionLlmOcrClient
 import moe.antimony.hoshi.features.dictionary.AndroidDictionarySearchRepository
 import moe.antimony.hoshi.features.dictionary.AndroidDictionaryViewModelRepository
 import moe.antimony.hoshi.features.dictionary.DictionarySearchRepository
@@ -85,4 +89,12 @@ internal interface HoshiBindingsModule {
     @Binds
     @Singleton
     fun bindLlmSentenceTranslator(translator: OpenAiCompatibleLlmTranslator): LlmSentenceTranslator
+
+    @Binds
+    @Singleton
+    fun bindComicOfflineOcrEngine(engine: MlKitJapaneseOcrEngine): ComicOfflineOcrEngine
+
+    @Binds
+    @Singleton
+    fun bindComicVisionOcrEngine(engine: VisionLlmOcrClient): ComicVisionOcrEngine
 }

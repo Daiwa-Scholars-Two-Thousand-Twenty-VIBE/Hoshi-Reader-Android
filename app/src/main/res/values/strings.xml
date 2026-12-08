@@ -1439,4 +1439,27 @@
     <string name="translation_cache_entries">Cached AI translations: %1$d</string>
     <string name="translation_cache_description">Cached sentences open instantly and work offline without reusing API credits.</string>
     <string name="translation_cache_clear">Clear cache</string>
+    <string name="comic_library_menu_item">Open Manga &amp; PDFs</string>
+    <string name="comic_library_title">Manga &amp; PDFs</string>
+    <string name="comic_import_action">Import CBZ / PDF</string>
+    <string name="comic_library_empty_title">No manga or PDFs yet</string>
+    <string name="comic_library_empty_hint">Import .cbz manga archives or .pdf books. Tap bubbles with .mokuro sidecars or drag a box for offline ML Kit and Vision AI OCR.</string>
+    <string name="comic_delete_title">Delete manga or PDF?</string>
+    <string name="comic_delete_confirm">Remove “%1$s” and its local reading progress from this device?</string>
+    <string name="comic_page_progress">Page %1$d / %2$d</string>
+    <string name="comic_attach_mokuro">Attach .mokuro file</string>
+    <string name="comic_ocr_drag_hint">Drag a box around text</string>
+    <string name="comic_ocr_region_action">Select text region (OCR)</string>
+    <string name="comic_ocr_running">Running offline OCR…</string>
+    <string name="comic_open_full_dictionary">Full Yomitan popup</string>
+    <string name="comic_source_mlkit">Offline OCR (ML Kit)</string>
+    <string name="comic_source_mokuro">Mokuro Speech Bubble</string>
+    <string name="comic_source_vision_ai">Vision AI OCR</string>
+    <string name="comic_tap_word_hint">Tap any word below to look it up in Yomitan</string>
+    <string name="comic_toggle_direction">Switch RTL / LTR page order</string>
+    <string name="comic_toggle_fit">Switch fit page / fit width</string>
+    <string name="comic_toggle_mokuro">Toggle Mokuro text boxes</string>
+    <string name="comic_vision_ocr_action">Re-read &amp; translate with Vision AI</string>
+    <string name="comic_vision_ocr_running">Reading image with Vision AI…</string>
+    <string name="comic_yomitan_section_title">Yomitan Matches</string>
 </resources>

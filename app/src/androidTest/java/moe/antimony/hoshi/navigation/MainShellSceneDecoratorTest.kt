@@ -103,6 +103,8 @@ class MainShellSceneDecoratorTest {
                     }
                     AppRoute.MainRoute -> Text("Main content")
                     is AppRoute.ReaderRoute -> Text("Reader content")
+                    AppRoute.ComicLibraryRoute -> Text("Comic library content")
+                    is AppRoute.ComicReaderRoute -> Text("Comic reader content")
                     is AppRoute.SettingsDetailRoute -> Text("Settings detail content")
                     is AppRoute.DiagnosticsRecordsRoute -> Text("Diagnostics records content")
                     AppRoute.SyncSettingsRoute, AppRoute.SyncQueueRoute -> Text("Sync content")

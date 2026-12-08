@@ -73,6 +73,14 @@ sealed interface AppRoute : NavKey {
         val bookId: String,
         val skipSyncOnOpen: Boolean = false,
     ) : AppRoute
+
+    @Serializable
+    data object ComicLibraryRoute : AppRoute
+
+    @Serializable
+    data class ComicReaderRoute(
+        val comicId: String,
+    ) : AppRoute
 }
 
 @Serializable

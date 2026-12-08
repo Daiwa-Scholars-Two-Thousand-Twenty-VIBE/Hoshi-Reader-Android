@@ -43,6 +43,8 @@ import moe.antimony.hoshi.features.bookshelf.BookshelfView
 import moe.antimony.hoshi.features.bookshelf.MainTab
 import moe.antimony.hoshi.features.bookshelf.SettingsDestination
 import moe.antimony.hoshi.features.bookshelf.SettingsTab
+import moe.antimony.hoshi.features.comic.ComicLibraryScreen
+import moe.antimony.hoshi.features.comic.ComicReaderScreen
 import moe.antimony.hoshi.features.diagnostics.DiagnosticsView
 import moe.antimony.hoshi.features.diagnostics.DiagnosticsRecordKind
 import moe.antimony.hoshi.features.dictionary.DictionarySearchSession
@@ -280,6 +282,10 @@ fun AppShell(
                     readerSettings = currentReaderSettings,
                     onReaderSettingsChange = currentOnReaderSettingsChange,
                     onOpenReader = ::openReader,
+                    onOpenComics = {
+                        selectedTab = MainTab.Books
+                        booksBackStack.add(AppRoute.ComicLibraryRoute)
+                    },
                     bookshelfRefreshKey = bookshelfRefreshKey,
                     dictionaryFocusRequestKey = dictionaryFocusRequestKey,
                 )
@@ -399,6 +405,17 @@ fun AppShell(
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
+                AppRoute.ComicLibraryRoute -> ComicLibraryScreen(
+                    onOpenComic = { comicId -> booksBackStack.add(AppRoute.ComicReaderRoute(comicId)) },
+                    onClose = ::popRoute,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                is AppRoute.ComicReaderRoute -> ComicReaderScreen(
+                    comicId = route.comicId,
+                    onClose = ::popRoute,
+                    onReaderKeyEventHandlerChange = currentOnReaderKeyEventHandlerChange,
+                    modifier = Modifier.fillMaxSize(),
+                )
                 AppRoute.MainRoute -> TopLevelRouteContent(
                     selectedTab = MainTab.Books,
                     pendingImportUri = currentPendingImportUri,
@@ -406,6 +423,10 @@ fun AppShell(
                     readerSettings = currentReaderSettings,
                     onReaderSettingsChange = currentOnReaderSettingsChange,
                     onOpenReader = ::openReader,
+                    onOpenComics = {
+                        selectedTab = MainTab.Books
+                        booksBackStack.add(AppRoute.ComicLibraryRoute)
+                    },
                     bookshelfRefreshKey = bookshelfRefreshKey,
                     dictionaryFocusRequestKey = dictionaryFocusRequestKey,
                 )
@@ -498,6 +519,7 @@ private fun TopLevelRouteContent(
     readerSettings: ReaderSettings,
     onReaderSettingsChange: ((ReaderSettings) -> ReaderSettings) -> Unit,
     onOpenReader: (String, Boolean) -> Unit,
+    onOpenComics: (() -> Unit)? = null,
     bookshelfRefreshKey: Int,
     dictionaryFocusRequestKey: Int,
     pendingDictionaryLookupRequest: PendingDictionaryLookupRequest? = null,
@@ -514,6 +536,7 @@ private fun TopLevelRouteContent(
             pendingImportUri = pendingImportUri,
             onPendingImportConsumed = onPendingImportConsumed,
             onOpenReader = onOpenReader,
+            onOpenComics = onOpenComics,
             refreshKey = bookshelfRefreshKey,
             layoutSpec = layoutSpec,
             modifier = Modifier.fillMaxSize(),
@@ -651,7 +674,7 @@ private fun AppRoute.toMainTab(): MainTab = when (this) {
     AppRoute.DictionaryRoute -> MainTab.Dictionary
     AppRoute.StatisticsRoute, AppRoute.StatisticsSettingsRoute, is AppRoute.StatisticsBookRoute -> MainTab.Statistics
     AppRoute.SettingsRoute -> MainTab.Settings
-    is AppRoute.ReaderRoute -> MainTab.Books
+    is AppRoute.ReaderRoute, AppRoute.ComicLibraryRoute, is AppRoute.ComicReaderRoute -> MainTab.Books
     is AppRoute.SettingsDetailRoute, is AppRoute.DiagnosticsRecordsRoute,
     AppRoute.SyncSettingsRoute, AppRoute.SyncQueueRoute -> MainTab.Settings
     AppRoute.AnkiConnectRoute, AppRoute.AnkiQueueRoute -> MainTab.Settings

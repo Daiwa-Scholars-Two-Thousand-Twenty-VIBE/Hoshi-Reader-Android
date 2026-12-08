@@ -1,0 +1,701 @@
+package moe.antimony.hoshi.features.comic
+
+import android.content.ContentResolver
+import android.graphics.Bitmap
+import android.net.Uri
+import android.util.LruCache
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.concurrent.atomic.AtomicLong
+import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import moe.antimony.hoshi.features.translation.LlmSentenceTranslator
+import moe.antimony.hoshi.features.translation.LlmTranslationResult
+import moe.antimony.hoshi.features.translation.OfflineSentenceTranslator
+import moe.antimony.hoshi.features.translation.OfflineTranslateOutcome
+import moe.antimony.hoshi.features.translation.TranslationCache
+import moe.antimony.hoshi.features.translation.TranslationRequest
+import moe.antimony.hoshi.features.translation.TranslationSectionState
+import moe.antimony.hoshi.features.translation.TranslationSettings
+import moe.antimony.hoshi.features.translation.TranslationSettingsRepository
+
+data class ComicLookupSheetState(
+    val text: String = "",
+    val source: ComicOcrSource = ComicOcrSource.Mokuro,
+    val ocrLoading: Boolean = false,
+    val ocrError: String? = null,
+    val visionOcrLoading: Boolean = false,
+    val visionOcrError: String? = null,
+    val tappedCharIndex: Int? = null,
+    val matchedSpanLength: Int = 0,
+    val dictionaryEntries: List<ComicDictionaryEntry> = emptyList(),
+    val offlineTranslation: TranslationSectionState<String> = TranslationSectionState.Idle,
+    val llmTranslation: TranslationSectionState<LlmTranslationResult> = TranslationSectionState.Idle,
+    val precedingContext: List<String> = emptyList(),
+    val followingContext: List<String> = emptyList(),
+    val cropRegion: ComicRegionRect? = null,
+)
+
+data class ComicReaderUiState(
+    val book: ComicBookEntry? = null,
+    val currentPage: Int = 0,
+    val pageBitmap: Bitmap? = null,
+    val loadingPage: Boolean = false,
+    val pageError: String? = null,
+    val mokuroPage: MokuroPage? = null,
+    val showMokuroOverlays: Boolean = true,
+    val ocrSelectionMode: Boolean = false,
+    val chromeVisible: Boolean = false,
+    val lookupSheet: ComicLookupSheetState? = null,
+)
+
+@HiltViewModel
+internal class ComicViewModel @Inject constructor(
+    private val comicRepository: ComicRepository,
+    private val offlineOcrEngine: ComicOfflineOcrEngine,
+    private val visionOcrEngine: ComicVisionOcrEngine,
+    private val dictionaryLookupService: ComicDictionaryLookupService,
+    private val translationSettingsRepository: TranslationSettingsRepository,
+    private val offlineTranslator: OfflineSentenceTranslator,
+    private val llmTranslator: LlmSentenceTranslator,
+    private val translationCache: TranslationCache,
+) : ViewModel() {
+    val books: StateFlow<List<ComicBookEntry>> = comicRepository.books
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val translationSettings: StateFlow<TranslationSettings> = translationSettingsRepository.settings
+        .stateIn(viewModelScope, SharingStarted.Eagerly, TranslationSettings())
+
+    private val _libraryBusy = MutableStateFlow(false)
+    val libraryBusy: StateFlow<Boolean> = _libraryBusy.asStateFlow()
+
+    private val _libraryError = MutableStateFlow<String?>(null)
+    val libraryError: StateFlow<String?> = _libraryError.asStateFlow()
+
+    private val _readerState = MutableStateFlow(ComicReaderUiState())
+    val readerState: StateFlow<ComicReaderUiState> = _readerState.asStateFlow()
+
+    private var activeMokuro: MokuroDocument? = null
+    private var activeCbzEntries: List<String> = emptyList()
+    private val pageCache = object : LruCache<Int, Bitmap>(3) {}
+    private val pageLoadGeneration = AtomicLong(0)
+    private val lookupGeneration = AtomicLong(0)
+
+    private var pageJob: Job? = null
+    private var prefetchJob: Job? = null
+    private var lookupJob: Job? = null
+    private var visionJob: Job? = null
+
+    init {
+        refreshLibrary()
+    }
+
+    fun coverFile(entry: ComicBookEntry) = comicRepository.coverFile(entry)
+
+    fun refreshLibrary() {
+        viewModelScope.launch {
+            runCatching { comicRepository.loadBooks() }
+                .onFailure { _libraryError.value = it.message ?: "Failed to load manga & PDF library." }
+        }
+    }
+
+    fun clearLibraryError() {
+        _libraryError.value = null
+    }
+
+    fun importFiles(contentResolver: ContentResolver, uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            _libraryBusy.value = true
+            _libraryError.value = null
+            val errors = mutableListOf<String>()
+            try {
+                for (uri in uris) {
+                    runCatching { comicRepository.importFromUri(contentResolver, uri) }
+                        .onFailure { errors += it.message ?: "Import failed." }
+                }
+                if (errors.isNotEmpty()) {
+                    _libraryError.value = errors.joinToString("\n")
+                }
+            } finally {
+                _libraryBusy.value = false
+            }
+        }
+    }
+
+    fun attachMokuro(comicId: String, contentResolver: ContentResolver, uri: Uri) {
+        viewModelScope.launch {
+            _libraryBusy.value = true
+            _libraryError.value = null
+            try {
+                val updated = comicRepository.attachMokuro(comicId, contentResolver, uri)
+                if (_readerState.value.book?.id == comicId) {
+                    activeMokuro = comicRepository.loadMokuro(updated)
+                    val currentIdx = _readerState.value.currentPage
+                    val mPage = activeMokuro?.let {
+                        MokuroParser.findPage(it, currentIdx, activeCbzEntries.getOrNull(currentIdx))
+                    }
+                    _readerState.update { it.copy(book = updated, mokuroPage = mPage) }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _libraryError.value = error.message ?: "Failed to attach .mokuro file."
+            } finally {
+                _libraryBusy.value = false
+            }
+        }
+    }
+
+    fun deleteBook(comicId: String) {
+        viewModelScope.launch {
+            runCatching { comicRepository.deleteBook(comicId) }
+                .onFailure { _libraryError.value = it.message ?: "Failed to delete book." }
+        }
+    }
+
+    fun openBook(comicId: String) {
+        if (_readerState.value.book?.id == comicId && _readerState.value.pageBitmap != null) return
+        closeBook()
+        viewModelScope.launch {
+            _readerState.value = ComicReaderUiState(loadingPage = true)
+            val entry = comicRepository.getBook(comicId)
+            if (entry == null) {
+                _readerState.value = ComicReaderUiState(pageError = "Book not found.")
+                return@launch
+            }
+            activeMokuro = comicRepository.loadMokuro(entry)
+            activeCbzEntries = comicRepository.cbzImageEntryNames(entry)
+            _readerState.value = ComicReaderUiState(
+                book = entry,
+                currentPage = entry.currentPage,
+                loadingPage = true,
+                showMokuroOverlays = entry.hasMokuro,
+            )
+            loadPage(entry, entry.currentPage)
+        }
+    }
+
+    fun closeBook() {
+        pageLoadGeneration.incrementAndGet()
+        lookupGeneration.incrementAndGet()
+        pageJob?.cancel()
+        prefetchJob?.cancel()
+        lookupJob?.cancel()
+        visionJob?.cancel()
+        pageCache.evictAll()
+        activeMokuro = null
+        activeCbzEntries = emptyList()
+        _readerState.value = ComicReaderUiState()
+    }
+
+    fun goToPage(pageIndex: Int) {
+        val book = _readerState.value.book ?: return
+        val clamped = pageIndex.coerceIn(0, (book.pageCount - 1).coerceAtLeast(0))
+        if (clamped == _readerState.value.currentPage && _readerState.value.pageBitmap != null) return
+        dismissLookupSheet()
+        loadPage(book, clamped)
+    }
+
+    fun nextPage() {
+        val state = _readerState.value
+        val book = state.book ?: return
+        if (state.currentPage < book.pageCount - 1) {
+            goToPage(state.currentPage + 1)
+        }
+    }
+
+    fun previousPage() {
+        val state = _readerState.value
+        if (state.currentPage > 0) {
+            goToPage(state.currentPage - 1)
+        }
+    }
+
+    fun toggleChrome() {
+        _readerState.update { it.copy(chromeVisible = !it.chromeVisible) }
+    }
+
+    fun toggleMokuroOverlays() {
+        _readerState.update { it.copy(showMokuroOverlays = !it.showMokuroOverlays) }
+    }
+
+    fun toggleOcrSelectionMode() {
+        _readerState.update {
+            val next = !it.ocrSelectionMode
+            it.copy(ocrSelectionMode = next, chromeVisible = if (next) false else it.chromeVisible)
+        }
+    }
+
+    fun toggleReadingDirection() {
+        val book = _readerState.value.book ?: return
+        val next = if (book.readingDirection == ComicReadingDirection.Rtl) {
+            ComicReadingDirection.Ltr
+        } else {
+            ComicReadingDirection.Rtl
+        }
+        viewModelScope.launch {
+            val updated = comicRepository.updateReaderPreferences(book.id, direction = next) ?: return@launch
+            _readerState.update { it.copy(book = updated) }
+        }
+    }
+
+    fun toggleFitMode() {
+        val book = _readerState.value.book ?: return
+        val next = if (book.fitMode == ComicFitMode.FitPage) {
+            ComicFitMode.FitWidth
+        } else {
+            ComicFitMode.FitPage
+        }
+        viewModelScope.launch {
+            val updated = comicRepository.updateReaderPreferences(book.id, fitMode = next) ?: return@launch
+            _readerState.update { it.copy(book = updated) }
+        }
+    }
+
+    fun openMokuroBlock(blockIndex: Int) {
+        val page = _readerState.value.mokuroPage ?: return
+        val block = page.blocks.getOrNull(blockIndex) ?: return
+        val text = block.text
+        if (text.isBlank()) return
+        val (before, after) = MokuroParser.surroundingBubbleTexts(page, blockIndex)
+        val gen = lookupGeneration.incrementAndGet()
+        lookupJob?.cancel()
+        visionJob?.cancel()
+        _readerState.update {
+            it.copy(
+                lookupSheet = ComicLookupSheetState(
+                    text = text,
+                    source = ComicOcrSource.Mokuro,
+                    precedingContext = before,
+                    followingContext = after,
+                ),
+            )
+        }
+        runLookupAndTranslations(text, before, after, gen)
+    }
+
+    fun runRegionOcr(region: ComicRegionRect) {
+        val state = _readerState.value
+        val book = state.book ?: return
+        val normalized = region.normalized()
+        if (!normalized.isMeaningful()) return
+        val gen = lookupGeneration.incrementAndGet()
+        lookupJob?.cancel()
+        visionJob?.cancel()
+        _readerState.update {
+            it.copy(
+                ocrSelectionMode = false,
+                lookupSheet = ComicLookupSheetState(
+                    source = ComicOcrSource.MlKitOffline,
+                    ocrLoading = true,
+                    cropRegion = normalized,
+                ),
+            )
+        }
+        lookupJob = viewModelScope.launch {
+            var cropped: Bitmap? = null
+            try {
+                cropped = comicRepository.cropPageForOcr(book, state.currentPage, normalized)
+                val settings = runCatching { translationSettingsRepository.current() }.getOrDefault(translationSettings.value)
+                val jpegBytes = if (settings.hasApiKey) VisionLlmOcrClient.encodeBitmapForVision(cropped) else null
+                val mlKitText = runCatching { offlineOcrEngine.recognizeJapanese(cropped) }.getOrDefault("")
+                if (lookupGeneration.get() != gen) return@launch
+                if (mlKitText.isNotBlank()) {
+                    _readerState.update { current ->
+                        current.copy(
+                            lookupSheet = current.lookupSheet?.copy(
+                                text = mlKitText,
+                                source = ComicOcrSource.MlKitOffline,
+                                ocrLoading = false,
+                                ocrError = null,
+                            ),
+                        )
+                    }
+                    lookupWordAtOffset(0)
+                    if (settings.offlineEnabled) {
+                        runOfflineTranslation(mlKitText, settings, gen)
+                    }
+                } else {
+                    _readerState.update { current ->
+                        current.copy(
+                            lookupSheet = current.lookupSheet?.copy(
+                                ocrLoading = false,
+                                ocrError = if (settings.hasApiKey) null else "No text detected by offline OCR.",
+                            ),
+                        )
+                    }
+                }
+                if (jpegBytes != null && settings.hasApiKey && settings.llmEnabled && settings.llmAutoRun) {
+                    runVisionOcr(jpegBytes, settings, gen)
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (lookupGeneration.get() != gen) return@launch
+                _readerState.update { current ->
+                    current.copy(
+                        lookupSheet = current.lookupSheet?.copy(
+                            ocrLoading = false,
+                            ocrError = error.message ?: "OCR failed.",
+                        ),
+                    )
+                }
+            } finally {
+                cropped?.recycle()
+            }
+        }
+    }
+
+    fun runVisionOcrOnLastRegion() {
+        val state = _readerState.value
+        val book = state.book ?: return
+        val region = state.lookupSheet?.cropRegion ?: return
+        val gen = lookupGeneration.get()
+        visionJob?.cancel()
+        visionJob = viewModelScope.launch {
+            var cropped: Bitmap? = null
+            try {
+                val settings = runCatching { translationSettingsRepository.current() }.getOrDefault(translationSettings.value)
+                if (!settings.hasApiKey) {
+                    _readerState.update { current ->
+                        current.copy(
+                            lookupSheet = current.lookupSheet?.copy(
+                                visionOcrLoading = false,
+                                llmTranslation = TranslationSectionState.NotConfigured,
+                            ),
+                        )
+                    }
+                    return@launch
+                }
+                _readerState.update { current ->
+                    current.copy(
+                        lookupSheet = current.lookupSheet?.copy(
+                            visionOcrLoading = true,
+                            visionOcrError = null,
+                        ),
+                    )
+                }
+                cropped = comicRepository.cropPageForOcr(book, state.currentPage, region)
+                val jpegBytes = VisionLlmOcrClient.encodeBitmapForVision(cropped)
+                runVisionOcr(jpegBytes, settings, gen)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (lookupGeneration.get() != gen) return@launch
+                _readerState.update { current ->
+                    current.copy(
+                        lookupSheet = current.lookupSheet?.copy(
+                            visionOcrLoading = false,
+                            visionOcrError = error.message ?: "Vision OCR failed.",
+                        ),
+                    )
+                }
+            } finally {
+                cropped?.recycle()
+            }
+        }
+    }
+
+    fun lookupWordAtOffset(charOffset: Int) {
+        val sheet = _readerState.value.lookupSheet ?: return
+        val text = sheet.text
+        if (text.isBlank()) return
+        val clamped = charOffset.coerceIn(0, text.lastIndex)
+        val gen = lookupGeneration.get()
+        viewModelScope.launch {
+            val entries = dictionaryLookupService.lookupAtOffset(text, clamped)
+            if (lookupGeneration.get() != gen) return@launch
+            val matchedLen = entries.firstOrNull()?.matched?.length ?: 1
+            _readerState.update { current ->
+                current.copy(
+                    lookupSheet = current.lookupSheet?.copy(
+                        tappedCharIndex = clamped,
+                        matchedSpanLength = matchedLen,
+                        dictionaryEntries = entries,
+                    ),
+                )
+            }
+        }
+    }
+
+    fun requestAiTranslationForSheet(forceRefresh: Boolean = false) {
+        val sheet = _readerState.value.lookupSheet ?: return
+        if (sheet.text.isBlank()) return
+        val gen = lookupGeneration.get()
+        viewModelScope.launch {
+            val settings = runCatching { translationSettingsRepository.current() }.getOrDefault(translationSettings.value)
+            if (!settings.hasApiKey) {
+                _readerState.update { it.copy(lookupSheet = it.lookupSheet?.copy(llmTranslation = TranslationSectionState.NotConfigured)) }
+                return@launch
+            }
+            _readerState.update { it.copy(lookupSheet = it.lookupSheet?.copy(llmTranslation = TranslationSectionState.Loading)) }
+            runLlmTranslation(sheet.text, sheet.precedingContext, sheet.followingContext, settings, gen, forceRefresh)
+        }
+    }
+
+    fun dismissLookupSheet() {
+        lookupGeneration.incrementAndGet()
+        lookupJob?.cancel()
+        visionJob?.cancel()
+        _readerState.update { it.copy(lookupSheet = null) }
+    }
+
+    private fun loadPage(book: ComicBookEntry, pageIndex: Int) {
+        val gen = pageLoadGeneration.incrementAndGet()
+        pageJob?.cancel()
+        prefetchJob?.cancel()
+        val mPage = activeMokuro?.let { MokuroParser.findPage(it, pageIndex, activeCbzEntries.getOrNull(pageIndex)) }
+        val cached = pageCache.get(pageIndex)
+        if (cached != null && !cached.isRecycled) {
+            _readerState.update {
+                it.copy(
+                    book = book.copy(currentPage = pageIndex),
+                    currentPage = pageIndex,
+                    pageBitmap = cached,
+                    loadingPage = false,
+                    pageError = null,
+                    mokuroPage = mPage,
+                )
+            }
+            viewModelScope.launch { runCatching { comicRepository.updateProgress(book.id, pageIndex) } }
+            prefetchNextPage(book, pageIndex, gen)
+            return
+        }
+        _readerState.update {
+            it.copy(
+                book = book.copy(currentPage = pageIndex),
+                currentPage = pageIndex,
+                loadingPage = true,
+                pageError = null,
+                mokuroPage = mPage,
+            )
+        }
+        pageJob = viewModelScope.launch {
+            try {
+                val bitmap = comicRepository.renderPage(book, pageIndex)
+                if (pageLoadGeneration.get() != gen) return@launch
+                pageCache.put(pageIndex, bitmap)
+                _readerState.update {
+                    it.copy(
+                        pageBitmap = bitmap,
+                        loadingPage = false,
+                        pageError = null,
+                    )
+                }
+                runCatching { comicRepository.updateProgress(book.id, pageIndex) }
+                prefetchNextPage(book, pageIndex, gen)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (pageLoadGeneration.get() != gen) return@launch
+                _readerState.update {
+                    it.copy(loadingPage = false, pageError = error.message ?: "Failed to render page.")
+                }
+            }
+        }
+    }
+
+    private fun prefetchNextPage(book: ComicBookEntry, currentIndex: Int, generation: Long) {
+        val next = currentIndex + 1
+        if (next >= book.pageCount || pageCache.get(next) != null) return
+        prefetchJob = viewModelScope.launch {
+            runCatching {
+                val bitmap = comicRepository.renderPage(book, next)
+                if (pageLoadGeneration.get() == generation) {
+                    pageCache.put(next, bitmap)
+                }
+            }
+        }
+    }
+
+    private fun runLookupAndTranslations(
+        text: String,
+        before: List<String>,
+        after: List<String>,
+        gen: Long,
+    ) {
+        lookupWordAtOffset(0)
+        lookupJob = viewModelScope.launch {
+            val settings = runCatching { translationSettingsRepository.current() }.getOrDefault(translationSettings.value)
+            if (lookupGeneration.get() != gen) return@launch
+            if (settings.offlineEnabled) {
+                _readerState.update { it.copy(lookupSheet = it.lookupSheet?.copy(offlineTranslation = TranslationSectionState.Loading)) }
+                runOfflineTranslation(text, settings, gen)
+            }
+            if (!settings.hasApiKey) {
+                _readerState.update { it.copy(lookupSheet = it.lookupSheet?.copy(llmTranslation = TranslationSectionState.NotConfigured)) }
+            } else if (settings.llmEnabled && settings.llmAutoRun) {
+                _readerState.update { it.copy(lookupSheet = it.lookupSheet?.copy(llmTranslation = TranslationSectionState.Loading)) }
+                runLlmTranslation(text, before, after, settings, gen, forceRefresh = false)
+            }
+        }
+    }
+
+    private suspend fun runVisionOcr(
+        jpegBytes: ByteArray,
+        settings: TranslationSettings,
+        gen: Long,
+    ) {
+        _readerState.update { current ->
+            current.copy(
+                lookupSheet = current.lookupSheet?.copy(
+                    visionOcrLoading = true,
+                    visionOcrError = null,
+                    llmTranslation = TranslationSectionState.Loading,
+                ),
+            )
+        }
+        try {
+            val apiKey = translationSettingsRepository.decryptApiKey(settings)
+                ?: throw IllegalStateException("API key is not configured.")
+            val visionResult = visionOcrEngine.recognizeAndTranslate(
+                jpegBytes = jpegBytes,
+                provider = settings.llmProvider,
+                endpointUrl = settings.effectiveEndpointUrl,
+                apiKey = apiKey,
+                model = settings.llmModel,
+                includeGrammarNotes = settings.includeGrammarNotes,
+                targetLanguageCode = settings.targetLanguageCode,
+            )
+            if (lookupGeneration.get() != gen) return
+            val llmState = visionResult.visionTranslation?.let { translated ->
+                TranslationSectionState.Success(
+                    LlmTranslationResult(
+                        translation = translated,
+                        notes = visionResult.visionNotes,
+                        model = visionResult.model ?: settings.llmModel,
+                        fromCache = false,
+                    ),
+                )
+            } ?: TranslationSectionState.Idle
+            _readerState.update { current ->
+                current.copy(
+                    lookupSheet = current.lookupSheet?.copy(
+                        text = visionResult.text,
+                        source = ComicOcrSource.VisionLlm,
+                        ocrLoading = false,
+                        ocrError = null,
+                        visionOcrLoading = false,
+                        visionOcrError = null,
+                        llmTranslation = llmState,
+                    ),
+                )
+            }
+            lookupWordAtOffset(0)
+            if (settings.offlineEnabled) {
+                runOfflineTranslation(visionResult.text, settings, gen)
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            if (lookupGeneration.get() != gen) return
+            val msg = error.message ?: "Vision OCR failed."
+            _readerState.update { current ->
+                current.copy(
+                    lookupSheet = current.lookupSheet?.copy(
+                        visionOcrLoading = false,
+                        visionOcrError = msg,
+                        llmTranslation = TranslationSectionState.Error(msg),
+                    ),
+                )
+            }
+        }
+    }
+
+    private suspend fun runOfflineTranslation(
+        text: String,
+        settings: TranslationSettings,
+        gen: Long,
+    ) {
+        val next = try {
+            when (val outcome = offlineTranslator.translateIfDownloaded(text, "ja", settings.targetLanguageCode)) {
+                is OfflineTranslateOutcome.Translated -> TranslationSectionState.Success(outcome.text)
+                OfflineTranslateOutcome.ModelNotDownloaded -> TranslationSectionState.NeedsModelDownload
+                OfflineTranslateOutcome.UnsupportedLanguage -> TranslationSectionState.Error("Offline language unsupported.")
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            TranslationSectionState.Error(error.message ?: "Offline translation failed.")
+        }
+        if (lookupGeneration.get() != gen) return
+        _readerState.update { current ->
+            current.copy(lookupSheet = current.lookupSheet?.copy(offlineTranslation = next))
+        }
+    }
+
+    private suspend fun runLlmTranslation(
+        text: String,
+        before: List<String>,
+        after: List<String>,
+        settings: TranslationSettings,
+        gen: Long,
+        forceRefresh: Boolean,
+    ) {
+        val request = TranslationRequest(
+            sentence = text,
+            precedingContext = before,
+            followingContext = after,
+            sourceLanguageId = "ja",
+        )
+        val cacheKey = TranslationCache.cacheKey(
+            request = request,
+            provider = settings.llmProvider,
+            model = settings.llmModel,
+            includeGrammarNotes = settings.includeGrammarNotes,
+            includeSurroundingContext = settings.includeSurroundingContext,
+            targetLanguageCode = settings.targetLanguageCode,
+        )
+        if (!forceRefresh) {
+            val cached = runCatching { translationCache.get(cacheKey) }.getOrNull()
+            if (cached != null) {
+                if (lookupGeneration.get() != gen) return
+                _readerState.update { it.copy(lookupSheet = it.lookupSheet?.copy(llmTranslation = TranslationSectionState.Success(cached))) }
+                return
+            }
+        }
+        try {
+            val apiKey = translationSettingsRepository.decryptApiKey(settings)
+            if (apiKey.isNullOrBlank()) {
+                if (lookupGeneration.get() != gen) return
+                _readerState.update { it.copy(lookupSheet = it.lookupSheet?.copy(llmTranslation = TranslationSectionState.NotConfigured)) }
+                return
+            }
+            val result = llmTranslator.translate(
+                request = request,
+                provider = settings.llmProvider,
+                endpointUrl = settings.effectiveEndpointUrl,
+                apiKey = apiKey,
+                model = settings.llmModel,
+                includeGrammarNotes = settings.includeGrammarNotes,
+                includeSurroundingContext = settings.includeSurroundingContext,
+                targetLanguageCode = settings.targetLanguageCode,
+            )
+            translationCache.put(cacheKey, result)
+            if (lookupGeneration.get() != gen) return
+            _readerState.update { it.copy(lookupSheet = it.lookupSheet?.copy(llmTranslation = TranslationSectionState.Success(result))) }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            if (lookupGeneration.get() != gen) return
+            _readerState.update {
+                it.copy(lookupSheet = it.lookupSheet?.copy(llmTranslation = TranslationSectionState.Error(error.message ?: "AI translation failed.")))
+            }
+        }
+    }
+
+    override fun onCleared() {
+        pageCache.evictAll()
+        super.onCleared()
+    }
+}

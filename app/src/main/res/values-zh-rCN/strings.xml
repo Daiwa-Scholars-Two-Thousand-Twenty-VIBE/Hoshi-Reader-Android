@@ -1417,4 +1417,27 @@
     <string name="translation_cache_entries">已缓存 AI 译文：%1$d 条</string>
     <string name="translation_cache_description">已缓存的句子可即时打开并支持离线查看，无需重复消耗额度。</string>
     <string name="translation_cache_clear">清除缓存</string>
+    <string name="comic_library_menu_item">打开漫画与 PDF</string>
+    <string name="comic_library_title">漫画与 PDF</string>
+    <string name="comic_import_action">导入 CBZ / PDF</string>
+    <string name="comic_library_empty_title">暂无漫画或 PDF</string>
+    <string name="comic_library_empty_hint">支持导入 .cbz 漫画压缩包或 .pdf 书籍。配合 .mokuro 文件可直接点击气泡查词，或框选区域进行离线 ML Kit 与视觉 AI OCR。</string>
+    <string name="comic_delete_title">删除此漫画或 PDF？</string>
+    <string name="comic_delete_confirm">将从设备中移除“%1$s”及其本地阅读进度？</string>
+    <string name="comic_page_progress">第 %1$d / %2$d 页</string>
+    <string name="comic_attach_mokuro">关联 .mokuro 文件</string>
+    <string name="comic_ocr_drag_hint">框选要识别的文字区域</string>
+    <string name="comic_ocr_region_action">框选区域 OCR</string>
+    <string name="comic_ocr_running">正在运行离线 OCR…</string>
+    <string name="comic_open_full_dictionary">完整 Yomitan 弹窗</string>
+    <string name="comic_source_mlkit">离线 OCR（ML Kit）</string>
+    <string name="comic_source_mokuro">Mokuro 对话气泡</string>
+    <string name="comic_source_vision_ai">视觉 AI OCR</string>
+    <string name="comic_tap_word_hint">点击下方任意词语即可使用 Yomitan 查词</string>
+    <string name="comic_toggle_direction">切换从右到左 / 从左到右翻页</string>
+    <string name="comic_toggle_fit">切换适应页面 / 适应宽度</string>
+    <string name="comic_toggle_mokuro">显示或隐藏 Mokuro 文本框</string>
+    <string name="comic_vision_ocr_action">使用视觉 AI 重新识别并翻译</string>
+    <string name="comic_vision_ocr_running">正在用视觉 AI 识别图像…</string>
+    <string name="comic_yomitan_section_title">Yomitan 查词结果</string>
 </resources>
