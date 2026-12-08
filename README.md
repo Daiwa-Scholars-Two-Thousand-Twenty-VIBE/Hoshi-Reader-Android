@@ -1,18 +1,49 @@
 <div align="center">
 
-# Hoshi Reader Android
+<img src="docs/images/shiori/hero-banner.jpg" alt="Shiori — Japanese Immersion Reader for Android and Boox E-Ink" width="100%">
 
-![Platform](https://img.shields.io/badge/platform-Android-lightgrey)
-![License](https://img.shields.io/badge/license-GPLv3-blue)
-[![Download](https://img.shields.io/github/downloads/HuangAntimony/Hoshi-Reader-Android/total?label=download)](https://github.com/HuangAntimony/Hoshi-Reader-Android/releases)
-[![Latest download](https://img.shields.io/github/downloads/HuangAntimony/Hoshi-Reader-Android/latest/total?label=latest%20download)](https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/latest)
+<br />
 
-**English** | [简体中文](README.zh-CN.md)
+[![Download Latest APK](https://img.shields.io/badge/Download-Shiori%20APK-111111?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android/releases/latest)
+[![Android CI](https://github.com/Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android/actions/workflows/android-ci.yml/badge.svg)](https://github.com/Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android/actions/workflows/android-ci.yml)
+![Platform](https://img.shields.io/badge/Android-8.0%2B%20%7C%20Boox%20E--Ink-555555)
+![License](https://img.shields.io/badge/License-GPLv3-blue)
 
-Hoshi Reader Android is an EPUB reader for Japanese, English, Chinese, and Korean immersion, with Yomitan lookup, Anki card creation, audiobook read-along, text-to-speech, and e-ink display options.
+**Shiori (栞)** is an open-source Japanese immersion reader for **Android & Onyx Boox E-Ink** devices — a customized fork of [Hoshi Reader Android](https://github.com/HuangAntimony/Hoshi-Reader-Android) adding **contextual AI + offline full-sentence translation** for EPUBs and a full **CBZ / PDF / JPG-folder manga reader** with **`.mokuro`**, **offline ML Kit OCR**, **Claude / OpenRouter Vision OCR**, and **inline Yomitan lookup**.
 
-This project brings [Hoshi Reader](https://github.com/Manhhao/Hoshi-Reader) to Android with native UI and Android-specific features.
+[Download APK](https://github.com/Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android/releases/latest) · [Quick Start](#quick-start-2-minutes) · [What Shiori Adds](#what-shiori-adds-on-top-of-hoshi-reader) · [Boox E-Ink Tips](#boox-e-ink-tips) · [Upstream Attribution](#attribution)
 
+</div>
+
+---
+
+## Feature Showcase
+
+> *UI previews of Shiori's E-Ink monochrome extensions (left to right: EPUB Sentence Translation, Zoomed Manga OCR + Yomitan, Manga & PDFs Library).*
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/images/shiori/feature-sentence-translation.png" alt="Shiori EPUB Sentence Translation" width="100%">
+      <br />
+      <sub><strong>EPUB Sentence Translation</strong><br />Contextual AI + Grammar Notes + Offline ML Kit</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/shiori/feature-manga-ocr.jpg" alt="Shiori Manga OCR and Yomitan Lookup" width="100%">
+      <br />
+      <sub><strong>Manga &amp; PDF OCR + Yomitan</strong><br />Drag-a-box ML Kit &amp; Vision AI + Tap-a-word Lookup</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/shiori/feature-manga-library.png" alt="Shiori Manga and PDFs Library" width="100%">
+      <br />
+      <sub><strong>CBZ, PDF &amp; JPG Folder Library</strong><br />Auto-paired <code>.mokuro</code> Sidecars &amp; Series Import</sub>
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary><strong>Core Hoshi Reader screenshots</strong> (Bookshelf, Yomitan Popup, E-Ink Mode, Anki Mining, Audiobooks, Stats)</summary>
+<br />
 <table>
   <tr>
     <td><img src="docs/images/readme/bookshelf.jpg" alt="Bookshelf" width="100%"></td>
@@ -33,116 +64,88 @@ This project brings [Hoshi Reader](https://github.com/Manhhao/Hoshi-Reader) to A
     <td><img src="docs/images/readme/sync-settings.jpg" alt="Sync settings" width="100%"></td>
   </tr>
 </table>
+</details>
 
-</div>
+---
 
-## Features
+## Quick Start (2 Minutes)
 
-### Bookshelf
+1. **Install the APK:** Grab the latest `Shiori-*.apk` from **[GitHub Releases](https://github.com/Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android/releases/latest)** directly on your Boox or Android device and tap to install.
+   - Installs side-by-side as **Shiori** (`moe.antimony.hoshi.shiori`), so it won't overwrite an existing Hoshi Reader install.
+2. **Add a Yomitan Dictionary:** Open **Settings → Dictionaries** and import or download a Japanese dictionary (e.g., JMdict, Jitendex, pitch accent, frequency).
+3. **Set Up Translation & Vision OCR:** Go to **Settings → Advanced → Sentence Translation**:
+   - Tap **Download offline model (~30 MB)** for instant, completely offline Japanese → English translations.
+   - *(Optional, recommended)* Choose **Claude API** (default `claude-haiku-5-5`) or **OpenRouter** (default `google/gemini-3.8-flash`), paste your own API key (encrypted on-device with Android Keystore), tap **Save key**, and hit **Test AI connection**.
+4. **Import Books & Manga:**
+   - **EPUB light novels:** Tap **`+`** on Bookshelf → **Import Files** or **Import Folder**.
+   - **Manga & PDFs (`.cbz`, `.pdf`, or folders of `.jpg`/`.png`/`.webp`):** Tap **`+`** on Bookshelf → **Open Manga & PDFs**, then tap the **folder icon** (for a volume of loose JPGs or a whole series folder) or **`+`** (for `.cbz`, `.pdf`, or multi-selected images).
 
-- Import EPUBs in batches or recursively from folders, organize custom shelves, and export EPUBs.
-- Show, blur, or hide book covers.
-- Use book covers as lock-screen wallpapers or e-ink device screen savers.
+---
 
-### Reading
+## What Shiori Adds on Top of Hoshi Reader
 
-- Read vertically or horizontally in paginated mode or scroll continuously across chapters. Paragraph mode centers each page's content and adds sentence limits, optional text animation and tap-blank-to-advance.
-- Download or import fonts and customize layout and furigana display.
-- Search the full book, jump between chapters, and turn pages with volume keys.
-- Browse illustrations fullscreen or in a gallery, with zoom, save, and share actions.
+| Feature | How it works in Shiori |
+| --- | --- |
+| **EPUB Sentence Translation** | Tap any word while reading → tap the **Translate** button in the lookup popup bar. Shows both **contextual AI translation** (with surrounding sentences from the chapter so omitted subjects/tone stay accurate + 1–3 concise grammar & nuance bullets) and **offline ML Kit translation**, backed by a durable offline cache. |
+| **BYOK AI Providers** | Supports **direct Anthropic Claude API** (`claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`), **OpenRouter** (`google/gemini-3.8-flash`, `google/gemini-4-hydrogen`, `anthropic/claude-haiku-5.5`, `anthropic/claude-sonnet-5.5`), or any custom OpenAI-compatible/LAN endpoint — each with its own Android Keystore AES-256-GCM encrypted key slot. |
+| **CBZ, PDF & JPG Folder Reader** | Read `.cbz`/`.zip` (including Japanese **Shift-JIS** archives), `.pdf` textbooks/novels, and **loose `.jpg`/`.png`/`.webp` folders** (single volume OR multi-volume series folders) with natural numeric sorting, cover thumbnails, saved progress, RTL/LTR toggle, Fit Page / Fit Width panning, and hardware page-turn buttons. |
+| **`.mokuro` Sidecar Support** | Auto-extracts embedded `.mokuro` inside `.cbz` files, auto-pairs sibling `Vol 01.mokuro` files when importing folders, or lets you attach `.mokuro` from any book's `⋮` menu. Speech-bubble tap targets stay pixel-locked across pan & zoom, and neighboring bubbles are sent as AI translation context. |
+| **Zoomed Drag-Box OCR** | Works on any CBZ, JPG, or PDF page even without `.mokuro`. Tap the floating crop icon (zoom in 2× on tiny text if you want!), drag a box around a bubble or paragraph: **offline ML Kit Japanese OCR** runs instantly (handling vertical RTL manga columns & horizontal PDF lines), and one tap upgrades to **Claude / OpenRouter Vision AI** (strips furigana cleanly and translates in a single call). |
+| **Inline & Full Yomitan Lookup** | Tap any character in OCR or Mokuro text to see inline Yomitan definitions right in the sheet, or tap the book icon to launch Shiori's full Yomitan popup + Anki card mining overlay. |
 
-### Lookup
+---
 
-- Import or download Yomitan term, frequency, pitch-accent, and Kanji dictionaries, with categories and automatic updates.
-- Look up words while reading, in standalone search, recursively inside definitions, or from other apps' text selections.
-- Look up Japanese and Korean inflections, group Chinese entries with equivalent pinyin, and view Kanji stroke order.
-- Sort results by frequency and customize popup styles and CSS.
-- Use online or local word audio and choose recordings for playback and card creation.
+## Boox E-Ink Tips
 
-### Profiles And Appearance
+- Turn on **Settings → Display → E-ink Optimization** for crisp pure black-and-white contrast with zero grey dithering.
+- **Physical page-turn / volume buttons** work in both EPUBs and the Manga/PDF reader (with key-repeat filtering so holding a button won't skip 5 pages).
+- In the Manga/PDF reader, **double-tap** zooms 2× on tiny furigana or notes; you can drag an OCR box directly while zoomed in and Shiori maps the crop back to the exact pixels on the high-resolution page.
+- **Fit Width** starts each tall manga page cleanly at the top edge and lets you pan smoothly down the page.
 
-- Switch dictionary, reading, and Anki profiles automatically by language or assign them per book.
-- Choose light, dark, or custom themes, with app-wide e-ink optimization.
+---
 
-### Highlights And Statistics
+## Everything From Upstream Hoshi Reader Included
 
-- Highlight passages in five colors, jump to highlights, and recolor or remove them.
-- Track reading time, character/word counts, and speed with reading goals, calendar heatmaps, trend comparisons, and per-book totals.
-- Edit reading records and retain statistics for deleted books.
+Shiori inherits Hoshi Reader Android's complete feature set:
 
-### Anki Card Mining
+- **EPUB Reading:** Vertical & horizontal writing, paginated or continuous scroll, paragraph mode, custom fonts, furigana controls, full-book search, and illustration viewer.
+- **Yomitan Dictionaries:** Offline term, frequency, pitch-accent, and kanji dictionaries with deinflection, recursive lookups, kanji stroke order, and local/online word audio.
+- **Anki Card Mining:** AnkiDroid & AnkiConnect integration with Lapis/Kiku/Senren presets, duplicate checking, cover images, and word/sentence audio.
+- **Audiobook Read-Along (Sasayaki) & TTS:** Synced `.srt` read-along, on-device Japanese audio transcription, and device/online/self-hosted TTS.
+- **Sync, Backup & Statistics:** Google Drive sync (compatible with Hoshi iOS/Desktop and ッツ Reader), reading streaks, character/speed heatmaps, and `.hoshi` backups.
 
-- Create cards through AnkiDroid or AnkiConnect, with multiple card formats, duplicate checks, and access to existing notes.
-- Use [Lapis](https://github.com/donkuri/lapis), Kiku, or Senren field presets and customize card content and tags.
-- Include book covers, word audio, and audiobook or TTS sentence audio in your cards.
+---
 
-### Audiobook Read-Along (Sasayaki)
+## Privacy & Data
 
-- Align audiobook subtitles with book text for sentence highlighting and automatic page turning, with adjustable speed, background playback and optional page-by-page playback in paragraph mode.
-- Transcribe Japanese audiobooks on-device to generate subtitles.
+- All books, manga, PDFs, dictionaries, reading stats, and cached translations stay locally on your device.
+- **Offline ML Kit translation & OCR** run 100% on-device after downloading the language model.
+- **AI translation & Vision OCR** only send the selected sentence/context or cropped image region to the provider you configure (Claude API, OpenRouter, or your own custom endpoint). Your API keys are encrypted locally using Android Keystore and are never logged or sent anywhere else.
 
-### Text-To-Speech
+---
 
-- Use device, online, or self-hosted voices with background playback and adjustable speed. Voice language follows the active profile (Japanese, English, Chinese, or Korean), with narration/dialogue voices remembered per language and service.
-- Replay dialogue marked with Japanese, curly, or straight double quotes within a paragraph; optionally split long sentences at clause punctuation for finer skipping and replay.
-- Customize global or book-specific pronunciation dictionaries with regex replacements and furigana readings.
+## Building From Source
 
-### Sync And Backup
+Android CI builds and tests every commit on `main` via [`.github/workflows/android-ci.yml`](.github/workflows/android-ci.yml):
 
-- Sync books and reading data through Google Drive, compatible with Hoshi Reader iOS, Hoshi Reader Desktop, and ッツ Reader.
-- Download cloud books on demand and remove local copies independently.
-- Import and export ッツ bookdata and `.hoshi` backups.
+```bash
+git submodule update --init --recursive third_party/hoshidicts-kotlin-bridge
+./gradlew test lint assembleDebug
+```
 
-## Download Hoshi Reader Android APK
+Requires JDK 21, Android SDK (API 37 / NDK 29), CMake 3.31+, and Rust (`cargo-ndk` with `aarch64-linux-android` & `x86_64-linux-android`).
 
-Download the latest Hoshi Reader Android APK from [GitHub Releases](https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/latest).
-
-Hoshi Reader Android requires Android 8.0 or later.
-
-## Development Status
-
-Development adds reading features and refines the Android experience.
-See [docs/CHANGELOG.md](docs/CHANGELOG.md) for released changes and work under Unreleased.
-
-## Feature Requests
-
-Submit ideas and describe your reading use case in this repository's [Issues](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues).
-
-## Support Development
-
-If Hoshi helps your reading, you can support development through [GitHub Sponsors](https://github.com/sponsors/HuangAntimony) or [Ko-fi](https://ko-fi.com/huangantimony).
-
-## Privacy And Data
-
-Hoshi Reader Android stores imported books, dictionaries, fonts, audiobook data, reading progress, highlights, statistics, and settings locally in app storage.
-
-Hoshi Google Drive sync uses Google Play Services sign-in, with browser OAuth when Play Services is unavailable. TTU sync uses a user-configured Google Cloud OAuth device-code flow. Both request access only to files used with the app. Anki card mining talks to AnkiDroid or the configured AnkiConnect endpoint. Online or self-hosted TTS sends narration text to the selected provider. Update checks read GitHub release metadata.
+---
 
 ## Attribution
 
-Hoshi Reader Android builds on this ecosystem:
+Shiori is a GPLv3 fork of **[Hoshi Reader Android](https://github.com/HuangAntimony/Hoshi-Reader-Android)** by HuangAntimony, built on:
 
-- [Hoshi Reader iOS](https://github.com/Manhhao/Hoshi-Reader) as the reference implementation.
-- [hoshidicts](https://github.com/Manhhao/hoshidicts) and [hoshidicts-kotlin-bridge](https://github.com/Manhhao/hoshidicts-kotlin-bridge) for Yomitan dictionary support.
-- [rbook](https://github.com/DevinSterling/rbook) for EPUB parsing, connected through [UniFFI](https://github.com/mozilla/uniffi-rs).
-- [FFmpeg](https://ffmpeg.org/) for native audiobook decoding and resampling.
-- [Yomitan](https://github.com/yomidevs/yomitan) for dictionary format and lookup inspiration.
-- [AnkiDroid](https://github.com/ankidroid/Anki-Android) for Android card creation integration.
-- [Ankiconnect Android](https://github.com/KamWithK/AnkiconnectAndroid) for local audio behavior and AnkiDroid duplicate scope/checksum query references.
-- [ッツ Ebook Reader](https://github.com/ttu-ttu/ebook-reader) for reader, statistics, and sync compatibility references.
+- [Hoshi Reader iOS](https://github.com/Manhhao/Hoshi-Reader), [hoshidicts](https://github.com/Manhhao/hoshidicts), and [hoshidicts-kotlin-bridge](https://github.com/Manhhao/hoshidicts-kotlin-bridge)
+- [rbook](https://github.com/DevinSterling/rbook) (EPUB parsing via UniFFI)
+- [Yomitan](https://github.com/yomidevs/yomitan) · [AnkiDroid](https://github.com/ankidroid/Anki-Android) · [Mokuro](https://github.com/kha-white/mokuro) · [ッツ Ebook Reader](https://github.com/ttu-ttu/ebook-reader)
+- [Google ML Kit](https://developers.google.com/ml-kit) (on-device Japanese OCR & translation)
 
 ## License
 
 Distributed under the GNU General Public License v3.0. See [LICENSE](LICENSE) for details.
-
-## Star History
-
-If Hoshi Reader Android helps your reading workflow, please consider giving the project a star.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=HuangAntimony/Hoshi-Reader-Android&type=date&theme=dark&legend=top-left" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=HuangAntimony/Hoshi-Reader-Android&type=date&legend=top-left" />
-    <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=HuangAntimony/Hoshi-Reader-Android&type=date&legend=top-left" />
-  </picture>
-</p>
