@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Subtitles
@@ -60,6 +61,7 @@ import moe.antimony.hoshi.features.reader.ReaderSheetTheme
 import moe.antimony.hoshi.features.settings.StaticSettingsDetailScaffold
 import moe.antimony.hoshi.ui.HoshiAlertDialog
 import moe.antimony.hoshi.ui.HoshiButton
+import moe.antimony.hoshi.ui.HoshiOutlinedButton
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
@@ -89,6 +91,14 @@ internal fun ComicLibraryScreen(
         }
     }
 
+    val folderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importFolder(context.contentResolver, uri)
+        }
+    }
+
     val mokuroLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -105,6 +115,15 @@ internal fun ComicLibraryScreen(
             onClose = onClose,
             modifier = modifier,
             actions = {
+                IconButton(
+                    onClick = { folderLauncher.launch(null) },
+                    enabled = !busy,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.FolderOpen,
+                        contentDescription = stringResource(R.string.comic_import_folder_action),
+                    )
+                }
                 IconButton(
                     onClick = { importLauncher.launch(arrayOf("*/*")) },
                     enabled = !busy,
@@ -161,6 +180,11 @@ internal fun ComicLibraryScreen(
                                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Text(stringResource(R.string.comic_import_action))
+                            }
+                            HoshiOutlinedButton(onClick = { folderLauncher.launch(null) }) {
+                                Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.comic_import_folder_action))
                             }
                         }
                     }
@@ -269,7 +293,11 @@ private fun ComicBookRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val formatLabel = if (entry.format == ComicFormat.Cbz) "CBZ" else "PDF"
+                val formatLabel = when (entry.format) {
+                    ComicFormat.Cbz -> "CBZ"
+                    ComicFormat.Pdf -> "PDF"
+                    ComicFormat.ImageFolder -> "IMG"
+                }
                 val badges = buildString {
                     append(formatLabel)
                     if (entry.hasMokuro) append(" · Mokuro")

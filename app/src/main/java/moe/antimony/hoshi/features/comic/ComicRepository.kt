@@ -71,12 +71,10 @@ class ComicRepository @Inject constructor(
         uri: Uri,
     ): ComicBookEntry = withContext(io) {
         val displayName = queryDisplayName(contentResolver, uri) ?: uri.lastPathSegment ?: "comic"
-        val ext = displayName.substringAfterLast('.', missingDelimiterValue = "").lowercase(Locale.ROOT)
-        val format = when (ext) {
-            "cbz", "zip" -> ComicFormat.Cbz
-            "pdf" -> ComicFormat.Pdf
-            else -> throw IllegalArgumentException("Unsupported file type '.$ext'. Select a .cbz or .pdf file.")
-        }
+        val format = ComicFolderImportPlanner.comicArchiveFormat(displayName)
+            ?: throw IllegalArgumentException(
+                "Unsupported file type '${displayName.substringAfterLast('.', "")}'. Select .cbz, .pdf, or image files.",
+            )
         val input = contentResolver.openInputStream(uri)
             ?: throw IllegalArgumentException("Could not open selected file.")
         input.use { stream ->
@@ -85,6 +83,204 @@ class ComicRepository @Inject constructor(
                 displayName = displayName,
                 format = format,
             )
+        }
+    }
+
+    /**
+     * Imports a user-selected batch of files:
+     * - `.cbz`/`.zip`/`.pdf` files import as individual books (auto-pairing any selected `.mokuro` with matching stem).
+     * - Loose `.jpg`/`.png`/`.webp`/`.bmp` files selected together are grouped into one naturally-sorted manga volume.
+     */
+    suspend fun importFilesBatch(
+        contentResolver: ContentResolver,
+        uris: List<Uri>,
+    ): List<ComicBookEntry> = withContext(io) {
+        if (uris.isEmpty()) return@withContext emptyList()
+        val named = uris.map { uri -> uri to (queryDisplayName(contentResolver, uri) ?: uri.lastPathSegment ?: "file") }
+        val mokuroUris = named.filter { (_, name) -> ComicFolderImportPlanner.isMokuroFile(name) }
+        val mokuroByStem = mokuroUris.associateBy { (_, name) -> ComicFolderImportPlanner.stemOf(name) }
+        val imageUris = named.filter { (_, name) -> ComicFolderImportPlanner.isComicImageFile(name) }
+        val otherUris = named.filter { (_, name) ->
+            !ComicFolderImportPlanner.isMokuroFile(name) && !ComicFolderImportPlanner.isComicImageFile(name)
+        }
+
+        val imported = mutableListOf<ComicBookEntry>()
+        val errors = mutableListOf<String>()
+
+        for ((uri, name) in otherUris) {
+            runCatching {
+                val entry = importFromUri(contentResolver, uri)
+                val matchingMokuro = mokuroByStem[ComicFolderImportPlanner.stemOf(name)]?.first
+                    ?: if (otherUris.size == 1 && imageUris.isEmpty() && mokuroUris.size == 1) mokuroUris.first().first else null
+                if (matchingMokuro != null && !entry.hasMokuro) {
+                    runCatching { attachMokuro(entry.id, contentResolver, matchingMokuro) }.getOrDefault(entry)
+                } else {
+                    entry
+                }
+            }.onSuccess { imported += it }
+                .onFailure { errors += "$name: ${it.message ?: "Import failed."}" }
+        }
+
+        if (imageUris.isNotEmpty()) {
+            val sortedImages = imageUris.sortedWith { a, b -> NaturalSortComparator.compare(a.second, b.second) }
+            val volumeTitle = deriveVolumeTitleFromImageNames(sortedImages.map { it.second })
+            val mokuroJson = (mokuroByStem[ComicFolderImportPlanner.stemOf(volumeTitle)]?.first
+                ?: mokuroUris.firstOrNull()?.first)?.let { mokuroUri ->
+                runCatching {
+                    contentResolver.openInputStream(mokuroUri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                }.getOrNull()
+            }
+            runCatching {
+                importImageFolder(
+                    title = volumeTitle,
+                    images = sortedImages.map { (uri, name) ->
+                        name to {
+                            contentResolver.openInputStream(uri)
+                                ?: throw IllegalArgumentException("Could not open image $name.")
+                        }
+                    },
+                    mokuroJson = mokuroJson,
+                )
+            }.onSuccess { imported += it }
+                .onFailure { errors += it.message ?: "Failed to import images." }
+        }
+
+        if (imported.isEmpty() && errors.isNotEmpty()) {
+            throw IllegalArgumentException(errors.joinToString("\n"))
+        }
+        if (imported.isEmpty() && mokuroUris.isNotEmpty()) {
+            throw IllegalArgumentException("Select a .cbz, .pdf, or image files together with a .mokuro file (or attach .mokuro from a book's menu).")
+        }
+        imported
+    }
+
+    /** Imports a SAF folder containing loose JPG/PNG/WebP pages, multi-volume subfolders, and/or CBZ/PDF files with auto-paired .mokuro sidecars. */
+    suspend fun importFolderFromTreeUri(
+        contentResolver: ContentResolver,
+        treeUri: Uri,
+    ): List<ComicBookEntry> = withContext(io) {
+        val tree = SafComicFolderTree(contentResolver, treeUri)
+        val plan = ComicFolderImportPlanner(tree).plan(
+            rootKey = tree.rootDocumentUri(),
+            rootTitle = tree.rootDisplayName(),
+        )
+        require(plan.isNotEmpty()) { "Selected folder contains no supported images, CBZ archives, or PDF files." }
+
+        val imported = mutableListOf<ComicBookEntry>()
+        val errors = mutableListOf<String>()
+        for (item in plan) {
+            when (item) {
+                is ComicFolderImportItem.ImageVolume -> {
+                    runCatching {
+                        val mokuroJson = item.mokuroKey?.let { uri ->
+                            runCatching {
+                                contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                            }.getOrNull()
+                        }
+                        importImageFolder(
+                            title = item.title,
+                            images = item.images.map { img ->
+                                img.relativePath to {
+                                    contentResolver.openInputStream(img.key)
+                                        ?: throw IllegalArgumentException("Could not open image ${img.relativePath}.")
+                                }
+                            },
+                            mokuroJson = mokuroJson,
+                        )
+                    }.onSuccess { imported += it }
+                        .onFailure { errors += "${item.title}: ${it.message ?: "Import failed."}" }
+                }
+                is ComicFolderImportItem.ArchiveFile -> {
+                    runCatching {
+                        val input = contentResolver.openInputStream(item.fileKey)
+                            ?: throw IllegalArgumentException("Could not open ${item.displayName}.")
+                        val entry = input.use { stream ->
+                            importFromStream(
+                                input = stream,
+                                displayName = item.displayName,
+                                format = item.format,
+                            )
+                        }
+                        if (item.mokuroKey != null && !entry.hasMokuro) {
+                            runCatching { attachMokuro(entry.id, contentResolver, item.mokuroKey) }.getOrDefault(entry)
+                        } else {
+                            entry
+                        }
+                    }.onSuccess { imported += it }
+                        .onFailure { errors += "${item.displayName}: ${it.message ?: "Import failed."}" }
+                }
+            }
+        }
+        if (imported.isEmpty() && errors.isNotEmpty()) {
+            throw IllegalArgumentException(errors.joinToString("\n"))
+        }
+        imported
+    }
+
+    internal suspend fun importImageFolder(
+        title: String,
+        images: List<Pair<String, () -> InputStream>>,
+        mokuroJson: String? = null,
+    ): ComicBookEntry = withContext(io) {
+        require(images.isNotEmpty()) { "Folder contains no supported images." }
+        val id = UUID.randomUUID().toString()
+        val dir = bookDir(id).apply { mkdirs() }
+        val pagesDir = File(dir, PAGES_DIR_NAME).apply { mkdirs() }
+        try {
+            val sorted = images.sortedWith { a, b -> NaturalSortComparator.compare(a.first, b.first) }
+            val writtenFiles = mutableListOf<File>()
+            sorted.forEachIndexed { idx, (rawRelPath, streamFactory) ->
+                val safeRel = sanitizeRelativeImagePath(rawRelPath, idx)
+                val outFile = File(pagesDir, safeRel)
+                // Guard against path traversal and collisions.
+                val canonicalRoot = pagesDir.canonicalFile
+                val targetFile = if (outFile.canonicalFile.path.startsWith(canonicalRoot.path + File.separator) && !outFile.exists()) {
+                    outFile
+                } else {
+                    val ext = rawRelPath.substringAfterLast('.', "jpg").lowercase(Locale.ROOT)
+                    File(pagesDir, "%05d.%s".format(Locale.ROOT, idx, ext))
+                }
+                targetFile.parentFile?.mkdirs()
+                streamFactory().use { input ->
+                    FileOutputStream(targetFile).use { output ->
+                        input.copyTo(output, bufferSize = 64 * 1024)
+                    }
+                }
+                writtenFiles += targetFile
+            }
+            require(writtenFiles.isNotEmpty()) { "Folder contains no readable images." }
+
+            var mokuroFileName: String? = null
+            if (!mokuroJson.isNullOrBlank() && runCatching { MokuroParser.parse(mokuroJson) }.isSuccess) {
+                File(dir, SIDECAR_MOKURO_NAME).writeText(mokuroJson, Charsets.UTF_8)
+                mokuroFileName = SIDECAR_MOKURO_NAME
+            }
+
+            val firstImage = sortedImageFolderFiles(pagesDir).firstOrNull() ?: writtenFiles.first()
+            val coverBitmap = runCatching { decodeScaledBitmapFile(firstImage, MAX_COVER_EDGE_PX) }.getOrNull()
+            val coverFileName = writeCoverThumbnail(dir, coverBitmap)
+
+            val entry = ComicBookEntry(
+                id = id,
+                title = title.trim().ifBlank { "Untitled" },
+                format = ComicFormat.ImageFolder,
+                fileName = PAGES_DIR_NAME,
+                coverFileName = coverFileName,
+                mokuroFileName = mokuroFileName,
+                pageCount = writtenFiles.size,
+                currentPage = 0,
+                readingDirection = ComicReadingDirection.Rtl,
+                lastAccess = System.currentTimeMillis(),
+            )
+            indexMutex.withLock {
+                ensureLoadedLocked()
+                val updated = listOf(entry) + _books.value.filterNot { it.id == entry.id }
+                saveIndexLocked(updated)
+            }
+            entry
+        } catch (error: Exception) {
+            dir.deleteRecursively()
+            throw error
         }
     }
 
@@ -140,6 +336,9 @@ class ComicRepository @Inject constructor(
                             coverFileName = writeCoverThumbnail(dir, coverBitmap)
                         }
                     }
+                }
+                ComicFormat.ImageFolder -> {
+                    throw IllegalArgumentException("Use importImageFolder for loose image folders.")
                 }
             }
             val entry = ComicBookEntry(
@@ -198,11 +397,20 @@ class ComicRepository @Inject constructor(
         runCatching { MokuroParser.parse(file.readText(Charsets.UTF_8)) }.getOrNull()
     }
 
-    suspend fun cbzImageEntryNames(entry: ComicBookEntry): List<String> = withContext(io) {
-        if (entry.format != ComicFormat.Cbz) return@withContext emptyList()
-        val file = bookFile(entry)
-        if (!file.isFile) return@withContext emptyList()
-        ZipFile(file).use { sortedCbzImageEntries(it) }
+    suspend fun pageEntryNames(entry: ComicBookEntry): List<String> = withContext(io) {
+        when (entry.format) {
+            ComicFormat.Cbz -> {
+                val file = bookFile(entry)
+                if (!file.isFile) return@withContext emptyList()
+                ZipFile(file).use { sortedCbzImageEntries(it) }
+            }
+            ComicFormat.ImageFolder -> {
+                val pagesDir = bookFile(entry)
+                if (!pagesDir.isDirectory) return@withContext emptyList()
+                sortedImageFolderFiles(pagesDir).map { it.relativeTo(pagesDir).path.replace('\\', '/') }
+            }
+            ComicFormat.Pdf -> emptyList()
+        }
     }
 
     suspend fun renderPage(
@@ -211,23 +419,36 @@ class ComicRepository @Inject constructor(
         maxEdgePx: Int = DEFAULT_PAGE_MAX_EDGE_PX,
     ): Bitmap = withContext(io) {
         val file = bookFile(entry)
-        require(file.isFile) { "Book file is missing." }
         when (entry.format) {
-            ComicFormat.Cbz -> ZipFile(file).use { zip ->
-                val names = sortedCbzImageEntries(zip)
-                val targetName = names.getOrNull(pageIndex)
-                    ?: throw IndexOutOfBoundsException("Page $pageIndex out of bounds (${names.size}).")
-                val bytes = zip.getInputStream(zip.getEntry(targetName)).use { it.readBytes() }
-                decodeScaledBitmap(bytes, maxEdgePx)
-                    ?: throw IllegalStateException("Could not decode page image $targetName.")
-            }
-            ComicFormat.Pdf -> ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
-                PdfRenderer(fd).use { renderer ->
-                    require(pageIndex in 0 until renderer.pageCount) {
-                        "Page $pageIndex out of bounds (${renderer.pageCount})."
-                    }
-                    renderPdfPageInternal(renderer, pageIndex, maxEdgePx)
+            ComicFormat.Cbz -> {
+                require(file.isFile) { "Book file is missing." }
+                ZipFile(file).use { zip ->
+                    val names = sortedCbzImageEntries(zip)
+                    val targetName = names.getOrNull(pageIndex)
+                        ?: throw IndexOutOfBoundsException("Page $pageIndex out of bounds (${names.size}).")
+                    val bytes = zip.getInputStream(zip.getEntry(targetName)).use { it.readBytes() }
+                    decodeScaledBitmap(bytes, maxEdgePx)
+                        ?: throw IllegalStateException("Could not decode page image $targetName.")
                 }
+            }
+            ComicFormat.Pdf -> {
+                require(file.isFile) { "Book file is missing." }
+                ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+                    PdfRenderer(fd).use { renderer ->
+                        require(pageIndex in 0 until renderer.pageCount) {
+                            "Page $pageIndex out of bounds (${renderer.pageCount})."
+                        }
+                        renderPdfPageInternal(renderer, pageIndex, maxEdgePx)
+                    }
+                }
+            }
+            ComicFormat.ImageFolder -> {
+                require(file.isDirectory) { "Book pages folder is missing." }
+                val files = sortedImageFolderFiles(file)
+                val target = files.getOrNull(pageIndex)
+                    ?: throw IndexOutOfBoundsException("Page $pageIndex out of bounds (${files.size}).")
+                decodeScaledBitmapFile(target, maxEdgePx)
+                    ?: throw IllegalStateException("Could not decode page image ${target.name}.")
             }
         }
     }
@@ -357,6 +578,21 @@ class ComicRepository @Inject constructor(
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
     }
 
+    private fun decodeScaledBitmapFile(file: File, maxEdgePx: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        val longest = maxOf(bounds.outWidth, bounds.outHeight)
+        var sampleSize = 1
+        while (longest > 0 && longest / (sampleSize * 2) >= maxEdgePx) {
+            sampleSize *= 2
+        }
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.RGB_565
+        }
+        return BitmapFactory.decodeFile(file.absolutePath, opts)
+    }
+
     private fun writeCoverThumbnail(dir: File, bitmap: Bitmap?): String? {
         if (bitmap == null) return null
         return try {
@@ -381,12 +617,13 @@ class ComicRepository @Inject constructor(
 
     companion object {
         private const val COVER_FILE_NAME = "cover.jpg"
+        private const val PAGES_DIR_NAME = "pages"
         private const val SIDECAR_MOKURO_NAME = "sidecar.mokuro"
         private const val MAX_COVER_EDGE_PX = 512
         private const val DEFAULT_PAGE_MAX_EDGE_PX = 1800
         private const val OCR_PAGE_MAX_EDGE_PX = 2800
 
-        private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "bmp")
+        private val IMAGE_EXTENSIONS = ComicFolderImportPlanner.IMAGE_EXTENSIONS
 
         internal fun sortedCbzImageEntries(zip: ZipFile): List<String> =
             zip.entries().asSequence()
@@ -400,5 +637,51 @@ class ComicRepository @Inject constructor(
                 }
                 .sortedWith(NaturalSortComparator)
                 .toList()
+
+        internal fun sortedImageFolderFiles(pagesDir: File): List<File> =
+            pagesDir.walkTopDown()
+                .filter { it.isFile }
+                .filter { file ->
+                    val rel = file.relativeTo(pagesDir).path.replace('\\', '/')
+                    val base = file.name
+                    val ext = base.substringAfterLast('.', missingDelimiterValue = "").lowercase(Locale.ROOT)
+                    !rel.startsWith("__MACOSX/") && !base.startsWith(".") && ext in IMAGE_EXTENSIONS
+                }
+                .sortedWith { a, b ->
+                    val relA = a.relativeTo(pagesDir).path.replace('\\', '/')
+                    val relB = b.relativeTo(pagesDir).path.replace('\\', '/')
+                    NaturalSortComparator.compare(relA, relB)
+                }
+                .toList()
+
+        internal fun sanitizeRelativeImagePath(rawPath: String, fallbackIndex: Int): String {
+            val segments = rawPath.replace('\\', '/')
+                .split('/')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && it != "." && it != ".." }
+            if (segments.isEmpty()) return "%05d.jpg".format(Locale.ROOT, fallbackIndex)
+            return segments.joinToString("/")
+        }
+
+        internal fun deriveVolumeTitleFromImageNames(names: List<String>): String {
+            val stems = names.map { it.substringAfterLast('/').substringAfterLast('\\').substringBeforeLast('.').trim() }
+                .filter { it.isNotEmpty() }
+            if (stems.isEmpty()) return "Image Volume"
+            val first = stems.first()
+            if (stems.size == 1) return first
+            var prefix = first
+            for (stem in stems.drop(1)) {
+                var i = 0
+                val limit = minOf(prefix.length, stem.length)
+                while (i < limit && prefix[i] == stem[i]) i++
+                prefix = prefix.substring(0, i)
+                if (prefix.isEmpty()) break
+            }
+            val cleaned = prefix
+                .trimEnd { it.isDigit() }
+                .trimEnd('_', '-', ' ', '.')
+                .trim()
+            return if (cleaned.length >= 2) cleaned else "$first (${names.size} pages)"
+        }
     }
 }

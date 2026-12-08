@@ -117,15 +117,28 @@ internal class ComicViewModel @Inject constructor(
         viewModelScope.launch {
             _libraryBusy.value = true
             _libraryError.value = null
-            val errors = mutableListOf<String>()
             try {
-                for (uri in uris) {
-                    runCatching { comicRepository.importFromUri(contentResolver, uri) }
-                        .onFailure { errors += it.message ?: "Import failed." }
-                }
-                if (errors.isNotEmpty()) {
-                    _libraryError.value = errors.joinToString("\n")
-                }
+                comicRepository.importFilesBatch(contentResolver, uris)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _libraryError.value = error.message ?: "Import failed."
+            } finally {
+                _libraryBusy.value = false
+            }
+        }
+    }
+
+    fun importFolder(contentResolver: ContentResolver, treeUri: Uri) {
+        viewModelScope.launch {
+            _libraryBusy.value = true
+            _libraryError.value = null
+            try {
+                comicRepository.importFolderFromTreeUri(contentResolver, treeUri)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _libraryError.value = error.message ?: "Folder import failed."
             } finally {
                 _libraryBusy.value = false
             }
@@ -174,7 +187,7 @@ internal class ComicViewModel @Inject constructor(
                 return@launch
             }
             activeMokuro = comicRepository.loadMokuro(entry)
-            activeCbzEntries = comicRepository.cbzImageEntryNames(entry)
+            activeCbzEntries = comicRepository.pageEntryNames(entry)
             _readerState.value = ComicReaderUiState(
                 book = entry,
                 currentPage = entry.currentPage,

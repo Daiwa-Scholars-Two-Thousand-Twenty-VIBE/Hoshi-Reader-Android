@@ -7,6 +7,7 @@ import kotlinx.serialization.Serializable
 enum class ComicFormat {
     Cbz,
     Pdf,
+    ImageFolder,
 }
 
 @Serializable

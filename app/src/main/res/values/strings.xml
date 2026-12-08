@@ -1441,9 +1441,10 @@
     <string name="translation_cache_clear">Clear cache</string>
     <string name="comic_library_menu_item">Open Manga &amp; PDFs</string>
     <string name="comic_library_title">Manga &amp; PDFs</string>
-    <string name="comic_import_action">Import CBZ / PDF</string>
+    <string name="comic_import_action">Import CBZ / PDF / Images</string>
+    <string name="comic_import_folder_action">Import image folder</string>
     <string name="comic_library_empty_title">No manga or PDFs yet</string>
-    <string name="comic_library_empty_hint">Import .cbz manga archives or .pdf books. Tap bubbles with .mokuro sidecars or drag a box for offline ML Kit and Vision AI OCR.</string>
+    <string name="comic_library_empty_hint">Import .cbz archives, .pdf books, or folders of JPG/PNG/WebP manga pages. Pair .mokuro sidecars automatically or drag a box for offline ML Kit and Vision AI OCR.</string>
     <string name="comic_delete_title">Delete manga or PDF?</string>
     <string name="comic_delete_confirm">Remove “%1$s” and its local reading progress from this device?</string>
     <string name="comic_page_progress">Page %1$d / %2$d</string>
