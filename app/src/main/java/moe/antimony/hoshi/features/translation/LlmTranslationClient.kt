@@ -31,6 +31,7 @@ import okhttp3.Response
 interface LlmSentenceTranslator {
     suspend fun translate(
         request: TranslationRequest,
+        provider: LlmProvider,
         endpointUrl: String,
         apiKey: String,
         model: String,
@@ -55,6 +56,16 @@ private data class ChatCompletionRequest(
     val maxTokens: Int = 512,
 )
 
+@Serializable
+private data class AnthropicMessagesRequest(
+    val model: String,
+    @SerialName("max_tokens")
+    val maxTokens: Int = 512,
+    val temperature: Double = 0.2,
+    val system: String,
+    val messages: List<ChatCompletionMessage>,
+)
+
 @Singleton
 class OpenAiCompatibleLlmTranslator internal constructor(
     private val client: OkHttpClient,
@@ -77,6 +88,7 @@ class OpenAiCompatibleLlmTranslator internal constructor(
 
     override suspend fun translate(
         request: TranslationRequest,
+        provider: LlmProvider,
         endpointUrl: String,
         apiKey: String,
         model: String,
@@ -93,28 +105,24 @@ class OpenAiCompatibleLlmTranslator internal constructor(
         if (trimmedModel.isBlank()) {
             throw TranslationException(TranslationFailure.Configuration, message = "Model name is not configured.")
         }
-        val payload = ChatCompletionRequest(
-            model = trimmedModel,
-            messages = listOf(
-                ChatCompletionMessage("system", buildSystemPrompt(includeGrammarNotes, targetLanguageCode)),
-                ChatCompletionMessage("user", buildUserPrompt(request, includeSurroundingContext, includeGrammarNotes)),
-            ),
-        )
-        val body = json.encodeToString(payload).toRequestBody(JSON_MEDIA_TYPE)
-        val httpRequestBuilder = Request.Builder()
-            .url(validatedUrl)
-            .header("Authorization", "Bearer $trimmedKey")
-            .header("Content-Type", "application/json")
-            .header("Accept", "application/json")
-            .post(body)
-        val host = runCatching { URI(validatedUrl).host?.lowercase(Locale.ROOT) }.getOrNull()
-        if (host == "openrouter.ai" || host?.endsWith(".openrouter.ai") == true) {
-            httpRequestBuilder.header("HTTP-Referer", "https://github.com/Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android")
-            httpRequestBuilder.header("X-Title", "Hoshi Reader")
+        val systemPrompt = buildSystemPrompt(includeGrammarNotes, targetLanguageCode)
+        val userPrompt = buildUserPrompt(request, includeSurroundingContext, includeGrammarNotes)
+
+        val httpRequest = when (provider) {
+            LlmProvider.Anthropic -> buildAnthropicRequest(validatedUrl, trimmedKey, trimmedModel, systemPrompt, userPrompt)
+            LlmProvider.OpenRouter, LlmProvider.Custom -> buildOpenAiCompatibleRequest(
+                validatedUrl,
+                trimmedKey,
+                trimmedModel,
+                systemPrompt,
+                userPrompt,
+            )
         }
-        val httpRequest = httpRequestBuilder.build()
         val responseBody = executeRequest(httpRequest)
-        val content = extractAssistantContent(responseBody)
+        val content = when (provider) {
+            LlmProvider.Anthropic -> extractAnthropicContent(responseBody)
+            LlmProvider.OpenRouter, LlmProvider.Custom -> extractOpenAiContent(responseBody)
+        }
         val parsed = parseStructuredTranslation(content, includeGrammarNotes)
         return LlmTranslationResult(
             translation = parsed.first,
@@ -122,6 +130,58 @@ class OpenAiCompatibleLlmTranslator internal constructor(
             model = trimmedModel,
             fromCache = false,
         )
+    }
+
+    private fun buildAnthropicRequest(
+        url: String,
+        apiKey: String,
+        model: String,
+        systemPrompt: String,
+        userPrompt: String,
+    ): Request {
+        val payload = AnthropicMessagesRequest(
+            model = model,
+            system = systemPrompt,
+            messages = listOf(ChatCompletionMessage("user", userPrompt)),
+        )
+        val body = json.encodeToString(payload).toRequestBody(JSON_MEDIA_TYPE)
+        return Request.Builder()
+            .url(url)
+            .header("x-api-key", apiKey)
+            .header("anthropic-version", ANTHROPIC_API_VERSION)
+            .header("Content-Type", "application/json")
+            .header("Accept", "application/json")
+            .post(body)
+            .build()
+    }
+
+    private fun buildOpenAiCompatibleRequest(
+        url: String,
+        apiKey: String,
+        model: String,
+        systemPrompt: String,
+        userPrompt: String,
+    ): Request {
+        val payload = ChatCompletionRequest(
+            model = model,
+            messages = listOf(
+                ChatCompletionMessage("system", systemPrompt),
+                ChatCompletionMessage("user", userPrompt),
+            ),
+        )
+        val body = json.encodeToString(payload).toRequestBody(JSON_MEDIA_TYPE)
+        val builder = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $apiKey")
+            .header("Content-Type", "application/json")
+            .header("Accept", "application/json")
+            .post(body)
+        val host = runCatching { URI(url).host?.lowercase(Locale.ROOT) }.getOrNull()
+        if (host == "openrouter.ai" || host?.endsWith(".openrouter.ai") == true) {
+            builder.header("HTTP-Referer", "https://github.com/Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android")
+            builder.header("X-Title", "Hoshi Reader")
+        }
+        return builder.build()
     }
 
     private suspend fun executeRequest(request: Request): String = suspendCancellableCoroutine { continuation ->
@@ -199,7 +259,27 @@ class OpenAiCompatibleLlmTranslator internal constructor(
         })
     }
 
-    internal fun extractAssistantContent(responseBody: String): String {
+    internal fun extractAnthropicContent(responseBody: String): String {
+        val root = runCatching { json.parseToJsonElement(responseBody).jsonObject }.getOrNull()
+            ?: throw TranslationException(TranslationFailure.InvalidResponse, message = "Response was not valid JSON.")
+        val contentBlocks = root["content"] as? JsonArray
+            ?: throw TranslationException(TranslationFailure.InvalidResponse, message = "Response missing 'content'.")
+        val raw = contentBlocks.mapNotNull { block ->
+            val obj = block as? JsonObject ?: return@mapNotNull null
+            val type = (obj["type"] as? JsonPrimitive)?.contentOrNull
+            if (type == null || type == "text") {
+                (obj["text"] as? JsonPrimitive)?.contentOrNull
+            } else {
+                null
+            }
+        }.joinToString("").trim()
+        if (raw.isBlank()) {
+            throw TranslationException(TranslationFailure.InvalidResponse, message = "Model returned an empty translation.")
+        }
+        return raw
+    }
+
+    internal fun extractOpenAiContent(responseBody: String): String {
         val root = runCatching { json.parseToJsonElement(responseBody).jsonObject }.getOrNull()
             ?: throw TranslationException(TranslationFailure.InvalidResponse, message = "Response was not valid JSON.")
         val choices = root["choices"] as? JsonArray
@@ -242,6 +322,7 @@ class OpenAiCompatibleLlmTranslator internal constructor(
     }
 
     companion object {
+        private const val ANTHROPIC_API_VERSION = "2023-06-01"
         private const val MAX_RESPONSE_BYTES = 1 * 1024 * 1024
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 

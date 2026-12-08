@@ -115,6 +115,7 @@ class TranslationCache @Inject constructor(
 
         fun cacheKey(
             request: TranslationRequest,
+            provider: LlmProvider = LlmProvider.OpenRouter,
             model: String,
             includeGrammarNotes: Boolean,
             includeSurroundingContext: Boolean,
@@ -125,7 +126,8 @@ class TranslationCache @Inject constructor(
                 digest.update(part.toByteArray(Charsets.UTF_8))
                 digest.update(0)
             }
-            feed("llm-v1")
+            feed("llm-v2")
+            feed(provider.name)
             feed(model.trim())
             feed(includeGrammarNotes.toString())
             feed(request.sourceLanguageId)

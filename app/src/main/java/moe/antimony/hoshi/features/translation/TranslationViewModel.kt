@@ -26,21 +26,13 @@ import moe.antimony.hoshi.ui.UiText
 import moe.antimony.hoshi.ui.withErrorDetails
 
 @HiltViewModel
-class TranslationViewModel internal constructor(
+class TranslationViewModel @Inject constructor(
     private val settingsRepository: TranslationSettingsRepository,
     private val offlineTranslator: OfflineSentenceTranslator,
     private val llmTranslator: LlmSentenceTranslator,
     private val cache: TranslationCache,
-    private val bookTextRepository: TtsBookRepository?,
+    private val bookTextRepository: TtsBookRepository,
 ) : ViewModel() {
-    @Inject
-    constructor(
-        settingsRepository: TranslationSettingsRepository,
-        offlineTranslator: OfflineSentenceTranslator,
-        llmTranslator: LlmSentenceTranslator,
-        cache: TranslationCache,
-        bookTextRepository: TtsBookRepository,
-    ) : this(settingsRepository, offlineTranslator, llmTranslator, cache, bookTextRepository as TtsBookRepository?)
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val settingsLoadState: StateFlow<SettingsLoadState<TranslationSettings>> =
         settingsRepository.settingsReloads
@@ -126,15 +118,13 @@ class TranslationViewModel internal constructor(
             if (currentSettings.offlineEnabled) {
                 runOfflineTranslation(baseRequest, currentSettings, generation)
             }
-            val repo = bookTextRepository
             val shouldExtractContext = currentSettings.includeSurroundingContext &&
-                repo != null &&
                 chapterIndex in book.chapters.indices
             val enriched = if (!shouldExtractContext) {
                 baseRequest
             } else {
                 try {
-                    val sentences = repo.chapter(book, chapterIndex)
+                    val sentences = bookTextRepository.chapter(book, chapterIndex)
                     val surrounding = TranslationContextExtractor.extract(
                         chapterSentences = sentences,
                         targetSentence = sentence,
@@ -330,6 +320,29 @@ class TranslationViewModel internal constructor(
         }
     }
 
+    fun switchProvider(provider: LlmProvider) {
+        _settingsError.value = null
+        _connectionTestState.value = TranslationSectionState.Idle
+        viewModelScope.launch {
+            try {
+                settingsRepository.update { existing ->
+                    if (existing.llmProvider == provider) {
+                        existing
+                    } else {
+                        existing.copy(
+                            llmProvider = provider,
+                            llmModel = TranslationSettings.defaultModelFor(provider),
+                        )
+                    }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _settingsError.value = error.message ?: "Failed to update provider."
+            }
+        }
+    }
+
     fun saveApiKey(draft: String, remove: Boolean = false) {
         _settingsError.value = null
         _connectionTestState.value = TranslationSectionState.Idle
@@ -358,7 +371,11 @@ class TranslationViewModel internal constructor(
             try {
                 var current = settingsRepository.current()
                 val normalizedModel = pendingModel?.trim()?.takeIf { it.isNotBlank() }
-                val normalizedEndpoint = pendingEndpoint?.trim()?.takeIf { it.isNotBlank() }?.let(::validateTranslationEndpointUrl)
+                val normalizedEndpoint = if (current.llmProvider == LlmProvider.Custom) {
+                    pendingEndpoint?.trim()?.takeIf { it.isNotBlank() }?.let(::validateTranslationEndpointUrl)
+                } else {
+                    null
+                }
                 if ((normalizedModel != null && normalizedModel != current.llmModel) ||
                     (normalizedEndpoint != null && normalizedEndpoint != current.llmEndpointUrl)
                 ) {
@@ -373,7 +390,8 @@ class TranslationViewModel internal constructor(
                     ?: throw TranslationException(TranslationFailure.Configuration, message = "Save an API key first.")
                 val result = llmTranslator.translate(
                     request = TranslationRequest(sentence = "おはようございます。", sourceLanguageId = "ja"),
-                    endpointUrl = current.llmEndpointUrl,
+                    provider = current.llmProvider,
+                    endpointUrl = current.effectiveEndpointUrl,
                     apiKey = apiKey,
                     model = current.llmModel,
                     includeGrammarNotes = false,
@@ -436,6 +454,7 @@ class TranslationViewModel internal constructor(
         llmJob = viewModelScope.launch {
             val key = TranslationCache.cacheKey(
                 request = request,
+                provider = currentSettings.llmProvider,
                 model = currentSettings.llmModel,
                 includeGrammarNotes = currentSettings.includeGrammarNotes,
                 includeSurroundingContext = currentSettings.includeSurroundingContext,
@@ -467,6 +486,7 @@ class TranslationViewModel internal constructor(
         try {
             val cacheKey = TranslationCache.cacheKey(
                 request = request,
+                provider = currentSettings.llmProvider,
                 model = currentSettings.llmModel,
                 includeGrammarNotes = currentSettings.includeGrammarNotes,
                 includeSurroundingContext = currentSettings.includeSurroundingContext,
@@ -488,7 +508,8 @@ class TranslationViewModel internal constructor(
             }
             val result = llmTranslator.translate(
                 request = request,
-                endpointUrl = currentSettings.llmEndpointUrl,
+                provider = currentSettings.llmProvider,
+                endpointUrl = currentSettings.effectiveEndpointUrl,
                 apiKey = apiKey,
                 model = currentSettings.llmModel,
                 includeGrammarNotes = currentSettings.includeGrammarNotes,

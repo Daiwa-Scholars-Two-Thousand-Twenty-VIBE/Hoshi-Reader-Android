@@ -64,24 +64,41 @@ class TranslationSettingsRepository internal constructor(
         return updated
     }
 
-    suspend fun updateApiKey(draft: String, remove: Boolean = false): TranslationSettings {
+    suspend fun updateApiKey(
+        draft: String,
+        remove: Boolean = false,
+        provider: LlmProvider? = null,
+    ): TranslationSettings {
         val current = current()
+        val targetProvider = provider ?: current.llmProvider
         val credentialCipher = cipher
             ?: throw TranslationException(TranslationFailure.Configuration, message = "Credential cipher unavailable")
-        val nextEncrypted = credentialCipher.update(draft, current.encryptedApiKey, remove)
+        val existingCiphertext = when (targetProvider) {
+            LlmProvider.Anthropic -> current.encryptedAnthropicApiKey
+            LlmProvider.OpenRouter, LlmProvider.Custom -> current.encryptedApiKey
+        }
+        val nextEncrypted = credentialCipher.update(draft, existingCiphertext, remove)
         return update { existing ->
-            existing.copy(
-                encryptedApiKey = nextEncrypted,
-                llmEnabled = if (remove) false else if (draft.isNotBlank()) true else existing.llmEnabled,
+            val withKey = when (targetProvider) {
+                LlmProvider.Anthropic -> existing.copy(encryptedAnthropicApiKey = nextEncrypted)
+                LlmProvider.OpenRouter, LlmProvider.Custom -> existing.copy(encryptedApiKey = nextEncrypted)
+            }
+            withKey.copy(
+                llmEnabled = when {
+                    remove && withKey.llmProvider == targetProvider -> false
+                    draft.isNotBlank() -> true
+                    else -> withKey.llmEnabled
+                },
             )
         }
     }
 
     suspend fun decryptApiKey(settings: TranslationSettings): String? {
-        if (settings.encryptedApiKey.isBlank()) return null
+        val ciphertext = settings.activeEncryptedApiKey
+        if (ciphertext.isBlank()) return null
         val credentialCipher = cipher
             ?: throw TranslationException(TranslationFailure.Configuration, message = "Credential cipher unavailable")
-        return credentialCipher.decrypt(settings.encryptedApiKey).takeIf { it.isNotBlank() }
+        return credentialCipher.decrypt(ciphertext).takeIf { it.isNotBlank() }
     }
 
     private fun decode(raw: String?): TranslationSettings =
@@ -91,8 +108,8 @@ class TranslationSettingsRepository internal constructor(
         )
 
     private fun normalize(settings: TranslationSettings): TranslationSettings = settings.copy(
-        llmEndpointUrl = settings.llmEndpointUrl.trim().ifBlank { DEFAULT_TRANSLATION_LLM_ENDPOINT },
-        llmModel = settings.llmModel.trim().ifBlank { DEFAULT_TRANSLATION_LLM_MODEL },
+        llmEndpointUrl = settings.llmEndpointUrl.trim().ifBlank { DEFAULT_OPENROUTER_ENDPOINT },
+        llmModel = settings.llmModel.trim().ifBlank { TranslationSettings.defaultModelFor(settings.llmProvider) },
         targetLanguageCode = settings.targetLanguageCode.trim().lowercase().ifBlank { "en" },
     )
 }

@@ -1377,7 +1377,7 @@
     <string name="translation_loading_ai">正在使用 AI 翻译…</string>
     <string name="translation_loading_offline">正在离线翻译…</string>
     <string name="translation_grammar_notes_label">语法与语感说明</string>
-    <string name="translation_ai_not_configured_hint">请在“设置 → 高级 → 整句翻译”中添加 OpenRouter（或 OpenAI 兼容）API 密钥以启用上下文 AI 翻译。</string>
+    <string name="translation_ai_not_configured_hint">请在“设置 → 高级 → 整句翻译”中添加 Claude 或 OpenRouter API 密钥以启用上下文 AI 翻译。</string>
     <string name="translation_offline_model_missing_hint">下载一次本地日语离线模型（约 30 MB），即可完全离线翻译整句。</string>
     <string name="translation_offline_download_action">下载离线模型（约 30 MB）</string>
     <string name="translation_offline_delete_action">删除离线模型</string>
@@ -1389,7 +1389,11 @@
     <string name="translation_offline_status_not_downloaded">未下载</string>
     <string name="translation_offline_status_error">模型状态检查失败</string>
     <string name="translation_ai_enabled">启用 AI 翻译</string>
-    <string name="translation_ai_enabled_description">使用 OpenRouter 或 OpenAI 兼容大语言模型进行翻译。</string>
+    <string name="translation_ai_enabled_description">使用 Claude API、OpenRouter 或自定义 OpenAI 兼容接口进行翻译。</string>
+    <string name="translation_provider_label">服务商</string>
+    <string name="translation_provider_claude">Claude API</string>
+    <string name="translation_provider_openrouter">OpenRouter</string>
+    <string name="translation_provider_custom">自定义</string>
     <string name="translation_ai_auto_run">打开时自动翻译</string>
     <string name="translation_ai_auto_run_description">打开整句翻译面板时自动请求 AI；关闭后仅在手动点击时请求。</string>
     <string name="translation_ai_surrounding_context">发送上下文句子</string>
@@ -1400,6 +1404,7 @@
     <string name="translation_api_key_saved">已保存（设备本地加密）</string>
     <string name="translation_api_key_missing">未配置</string>
     <string name="translation_api_key_placeholder">sk-or-…</string>
+    <string name="translation_api_key_placeholder_claude">sk-ant-…</string>
     <string name="translation_save_key">保存密钥</string>
     <string name="translation_clear_key">清除密钥</string>
     <string name="translation_model_label">模型</string>

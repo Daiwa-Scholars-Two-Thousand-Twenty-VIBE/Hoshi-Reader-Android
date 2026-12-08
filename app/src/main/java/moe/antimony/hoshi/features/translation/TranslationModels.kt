@@ -2,14 +2,31 @@ package moe.antimony.hoshi.features.translation
 
 import kotlinx.serialization.Serializable
 
-internal const val DEFAULT_TRANSLATION_LLM_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
-internal const val DEFAULT_TRANSLATION_LLM_MODEL = "google/gemini-2.5-flash"
+internal const val DEFAULT_OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
+internal const val DEFAULT_ANTHROPIC_ENDPOINT = "https://api.anthropic.com/v1/messages"
 
-internal val RECOMMENDED_LLM_MODELS: List<Pair<String, String>> = listOf(
-    "google/gemini-2.5-flash" to "Gemini 2.5 Flash",
-    "google/gemini-2.5-flash-lite" to "Gemini 2.5 Flash Lite",
-    "anthropic/claude-haiku-4.5" to "Claude Haiku 4.5",
+internal const val DEFAULT_OPENROUTER_MODEL = "google/gemini-3.8-flash"
+internal const val DEFAULT_ANTHROPIC_MODEL = "claude-haiku-5-5"
+
+internal val OPENROUTER_RECOMMENDED_MODELS: List<Pair<String, String>> = listOf(
+    "google/gemini-3.8-flash" to "Gemini 3.8 Flash",
+    "google/gemini-4-hydrogen" to "Gemini 4 Hydrogen",
+    "anthropic/claude-haiku-5.5" to "Claude Haiku 5.5",
+    "anthropic/claude-sonnet-5.5" to "Claude Sonnet 5.5",
 )
+
+internal val ANTHROPIC_RECOMMENDED_MODELS: List<Pair<String, String>> = listOf(
+    "claude-haiku-5-5" to "Claude Haiku 5.5",
+    "claude-sonnet-5-5" to "Claude Sonnet 5.5",
+    "claude-opus-5-5" to "Claude Opus 5.5",
+)
+
+@Serializable
+enum class LlmProvider {
+    OpenRouter,
+    Anthropic,
+    Custom,
+}
 
 @Serializable
 data class TranslationSettings(
@@ -17,14 +34,42 @@ data class TranslationSettings(
     val offlineEnabled: Boolean = true,
     val llmEnabled: Boolean = false,
     val llmAutoRun: Boolean = true,
-    val llmEndpointUrl: String = DEFAULT_TRANSLATION_LLM_ENDPOINT,
-    val llmModel: String = DEFAULT_TRANSLATION_LLM_MODEL,
+    val llmProvider: LlmProvider = LlmProvider.Anthropic,
+    val llmEndpointUrl: String = DEFAULT_OPENROUTER_ENDPOINT,
+    val llmModel: String = DEFAULT_ANTHROPIC_MODEL,
     val encryptedApiKey: String = "",
+    val encryptedAnthropicApiKey: String = "",
     val includeGrammarNotes: Boolean = true,
     val includeSurroundingContext: Boolean = true,
     val targetLanguageCode: String = "en",
 ) {
-    val hasApiKey: Boolean get() = encryptedApiKey.isNotBlank()
+    val activeEncryptedApiKey: String
+        get() = when (llmProvider) {
+            LlmProvider.Anthropic -> encryptedAnthropicApiKey
+            LlmProvider.OpenRouter, LlmProvider.Custom -> encryptedApiKey
+        }
+
+    val hasApiKey: Boolean
+        get() = activeEncryptedApiKey.isNotBlank()
+
+    val effectiveEndpointUrl: String
+        get() = when (llmProvider) {
+            LlmProvider.Anthropic -> DEFAULT_ANTHROPIC_ENDPOINT
+            LlmProvider.OpenRouter -> DEFAULT_OPENROUTER_ENDPOINT
+            LlmProvider.Custom -> llmEndpointUrl.trim().ifBlank { DEFAULT_OPENROUTER_ENDPOINT }
+        }
+
+    companion object {
+        fun defaultModelFor(provider: LlmProvider): String = when (provider) {
+            LlmProvider.Anthropic -> DEFAULT_ANTHROPIC_MODEL
+            LlmProvider.OpenRouter, LlmProvider.Custom -> DEFAULT_OPENROUTER_MODEL
+        }
+
+        fun recommendedModelsFor(provider: LlmProvider): List<Pair<String, String>> = when (provider) {
+            LlmProvider.Anthropic -> ANTHROPIC_RECOMMENDED_MODELS
+            LlmProvider.OpenRouter, LlmProvider.Custom -> OPENROUTER_RECOMMENDED_MODELS
+        }
+    }
 }
 
 data class TranslationRequest(

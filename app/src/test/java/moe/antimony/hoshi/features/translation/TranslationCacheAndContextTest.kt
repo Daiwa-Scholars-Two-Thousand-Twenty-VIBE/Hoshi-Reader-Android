@@ -18,7 +18,8 @@ class TranslationCacheAndContextTest {
             val cache = TranslationCache(dir, Dispatchers.IO)
             val key = TranslationCache.cacheKey(
                 request = TranslationRequest(sentence = "月が綺麗ですね。", selectedWord = "綺麗"),
-                model = "google/gemini-2.5-flash",
+                provider = LlmProvider.Anthropic,
+                model = "claude-haiku-5-5",
                 includeGrammarNotes = true,
                 includeSurroundingContext = true,
                 targetLanguageCode = "en",
@@ -30,7 +31,7 @@ class TranslationCacheAndContextTest {
                 LlmTranslationResult(
                     translation = "The moon is beautiful, isn't it?",
                     notes = "• Classic indirect confession idiom",
-                    model = "google/gemini-2.5-flash",
+                    model = "claude-haiku-5-5",
                     fromCache = false,
                 ),
             )
@@ -51,13 +52,15 @@ class TranslationCacheAndContextTest {
     }
 
     @Test
-    fun cacheKeyChangesWhenModelOrNotesSettingChanges() {
+    fun cacheKeyChangesWhenProviderModelOrNotesSettingChanges() {
         val req = TranslationRequest(sentence = "雨が降ってきた。")
-        val keyA = TranslationCache.cacheKey(req, "model-a", true, true, "en")
-        val keyB = TranslationCache.cacheKey(req, "model-b", true, true, "en")
-        val keyC = TranslationCache.cacheKey(req, "model-a", false, true, "en")
+        val keyA = TranslationCache.cacheKey(req, LlmProvider.Anthropic, "model-a", true, true, "en")
+        val keyB = TranslationCache.cacheKey(req, LlmProvider.Anthropic, "model-b", true, true, "en")
+        val keyC = TranslationCache.cacheKey(req, LlmProvider.Anthropic, "model-a", false, true, "en")
+        val keyD = TranslationCache.cacheKey(req, LlmProvider.OpenRouter, "model-a", true, true, "en")
         assertNotEquals(keyA, keyB)
         assertNotEquals(keyA, keyC)
+        assertNotEquals(keyA, keyD)
     }
 
     @Test

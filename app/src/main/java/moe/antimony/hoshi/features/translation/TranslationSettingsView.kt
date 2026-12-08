@@ -216,6 +216,34 @@ internal fun TranslationSettingsView(
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
+                                // Provider picker
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = stringResource(R.string.translation_provider_label),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        listOf(
+                                            LlmProvider.Anthropic to R.string.translation_provider_claude,
+                                            LlmProvider.OpenRouter to R.string.translation_provider_openrouter,
+                                            LlmProvider.Custom to R.string.translation_provider_custom,
+                                        ).forEach { (provider, labelRes) ->
+                                            FilterChip(
+                                                selected = settings.llmProvider == provider,
+                                                onClick = {
+                                                    apiKeyDraft = ""
+                                                    viewModel.switchProvider(provider)
+                                                },
+                                                label = { Text(stringResource(labelRes)) },
+                                            )
+                                        }
+                                    }
+                                }
+
                                 // API Key
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(
@@ -234,10 +262,14 @@ internal fun TranslationSettingsView(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = hoshiSurfaces.muted,
                                     )
+                                    val keyPlaceholder = when (settings.llmProvider) {
+                                        LlmProvider.Anthropic -> R.string.translation_api_key_placeholder_claude
+                                        LlmProvider.OpenRouter, LlmProvider.Custom -> R.string.translation_api_key_placeholder
+                                    }
                                     OutlinedTextField(
                                         value = apiKeyDraft,
                                         onValueChange = { apiKeyDraft = it },
-                                        placeholder = { Text(stringResource(R.string.translation_api_key_placeholder)) },
+                                        placeholder = { Text(stringResource(keyPlaceholder)) },
                                         singleLine = true,
                                         visualTransformation = PasswordVisualTransformation(),
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -279,7 +311,7 @@ internal fun TranslationSettingsView(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
-                                        RECOMMENDED_LLM_MODELS.forEach { (id, label) ->
+                                        TranslationSettings.recommendedModelsFor(settings.llmProvider).forEach { (id, label) ->
                                             FilterChip(
                                                 selected = settings.llmModel == id,
                                                 onClick = {
@@ -312,37 +344,39 @@ internal fun TranslationSettingsView(
                                     }
                                 }
 
-                                // Endpoint URL
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(
-                                        text = stringResource(R.string.translation_endpoint_label),
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.Medium,
-                                    )
-                                    OutlinedTextField(
-                                        value = endpointDraft,
-                                        onValueChange = { endpointDraft = it },
-                                        singleLine = true,
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                                        colors = hoshiOutlinedTextFieldColors(),
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        if (endpointDraft.trim() != settings.llmEndpointUrl) {
-                                            HoshiOutlinedButton(
-                                                onClick = { viewModel.saveEndpointUrl(endpointDraft) },
-                                            ) {
-                                                Text(stringResource(R.string.translation_apply_endpoint))
+                                // Endpoint URL (editable for Custom provider)
+                                if (settings.llmProvider == LlmProvider.Custom) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            text = stringResource(R.string.translation_endpoint_label),
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.Medium,
+                                        )
+                                        OutlinedTextField(
+                                            value = endpointDraft,
+                                            onValueChange = { endpointDraft = it },
+                                            singleLine = true,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                                            colors = hoshiOutlinedTextFieldColors(),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            if (endpointDraft.trim() != settings.llmEndpointUrl) {
+                                                HoshiOutlinedButton(
+                                                    onClick = { viewModel.saveEndpointUrl(endpointDraft) },
+                                                ) {
+                                                    Text(stringResource(R.string.translation_apply_endpoint))
+                                                }
                                             }
-                                        }
-                                        if (settings.llmEndpointUrl != DEFAULT_TRANSLATION_LLM_ENDPOINT) {
-                                            TextButton(
-                                                onClick = {
-                                                    endpointDraft = DEFAULT_TRANSLATION_LLM_ENDPOINT
-                                                    viewModel.saveEndpointUrl(DEFAULT_TRANSLATION_LLM_ENDPOINT)
-                                                },
-                                            ) {
-                                                Text(stringResource(R.string.translation_reset_default))
+                                            if (settings.llmEndpointUrl != DEFAULT_OPENROUTER_ENDPOINT) {
+                                                TextButton(
+                                                    onClick = {
+                                                        endpointDraft = DEFAULT_OPENROUTER_ENDPOINT
+                                                        viewModel.saveEndpointUrl(DEFAULT_OPENROUTER_ENDPOINT)
+                                                    },
+                                                ) {
+                                                    Text(stringResource(R.string.translation_reset_default))
+                                                }
                                             }
                                         }
                                     }

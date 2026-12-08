@@ -1399,7 +1399,7 @@
     <string name="translation_loading_ai">Translating with AI…</string>
     <string name="translation_loading_offline">Translating offline…</string>
     <string name="translation_grammar_notes_label">Grammar &amp; nuance</string>
-    <string name="translation_ai_not_configured_hint">Add an OpenRouter (or OpenAI-compatible) API key in Settings → Advanced → Sentence Translation for contextual AI translations.</string>
+    <string name="translation_ai_not_configured_hint">Add a Claude or OpenRouter API key in Settings → Advanced → Sentence Translation for contextual AI translations.</string>
     <string name="translation_offline_model_missing_hint">Download the on-device Japanese model (~30 MB) once to translate sentences completely offline.</string>
     <string name="translation_offline_download_action">Download offline model (~30 MB)</string>
     <string name="translation_offline_delete_action">Delete offline model</string>
@@ -1411,7 +1411,11 @@
     <string name="translation_offline_status_not_downloaded">Not downloaded</string>
     <string name="translation_offline_status_error">Model check failed</string>
     <string name="translation_ai_enabled">Enable AI translation</string>
-    <string name="translation_ai_enabled_description">Translates sentences using an OpenRouter or OpenAI-compatible LLM.</string>
+    <string name="translation_ai_enabled_description">Translates sentences using the Claude API, OpenRouter, or a custom OpenAI-compatible endpoint.</string>
+    <string name="translation_provider_label">Provider</string>
+    <string name="translation_provider_claude">Claude API</string>
+    <string name="translation_provider_openrouter">OpenRouter</string>
+    <string name="translation_provider_custom">Custom</string>
     <string name="translation_ai_auto_run">Auto-translate on open</string>
     <string name="translation_ai_auto_run_description">Automatically query AI when opening sentence translation. Turn off to translate only when tapped.</string>
     <string name="translation_ai_surrounding_context">Send surrounding sentences</string>
@@ -1422,6 +1426,7 @@
     <string name="translation_api_key_saved">Saved (encrypted on device)</string>
     <string name="translation_api_key_missing">Not configured</string>
     <string name="translation_api_key_placeholder">sk-or-…</string>
+    <string name="translation_api_key_placeholder_claude">sk-ant-…</string>
     <string name="translation_save_key">Save key</string>
     <string name="translation_clear_key">Clear key</string>
     <string name="translation_model_label">Model</string>

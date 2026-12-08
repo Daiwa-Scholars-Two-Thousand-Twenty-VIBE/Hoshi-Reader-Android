@@ -12,7 +12,7 @@ import org.junit.Test
 
 class LlmTranslationClientTest {
     @Test
-    fun translatesStructuredJsonAndSendsContextPrompt() = runTest {
+    fun translatesOpenRouterStructuredJsonAndSendsContextPrompt() = runTest {
         val server = MockWebServer()
         server.enqueue(
             MockResponse()
@@ -41,9 +41,10 @@ class LlmTranslationClientTest {
                     precedingContext = listOf("彼女は振り返った。"),
                     followingContext = listOf("廊下は静かだった。"),
                 ),
+                provider = LlmProvider.OpenRouter,
                 endpointUrl = server.url("/v1/chat/completions").toString(),
                 apiKey = "sk-test-secret-12345",
-                model = "google/gemini-2.5-flash",
+                model = "google/gemini-3.8-flash",
                 includeGrammarNotes = true,
                 includeSurroundingContext = true,
                 targetLanguageCode = "en",
@@ -51,7 +52,7 @@ class LlmTranslationClientTest {
 
             assertEquals("She quietly closed the door.", result.translation)
             assertEquals("• そっと = gently, quietly", result.notes)
-            assertEquals("google/gemini-2.5-flash", result.model)
+            assertEquals("google/gemini-3.8-flash", result.model)
             assertFalse(result.fromCache)
 
             val recorded = server.takeRequest()
@@ -61,6 +62,79 @@ class LlmTranslationClientTest {
             assertTrue(body.contains("そっとドアを閉めた。"))
             assertTrue(body.contains("廊下は静かだった。"))
             assertTrue(body.contains("<focus_word>そっと</focus_word>"))
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun translatesDirectAnthropicMessagesApiWithHeadersAndRedactsErrors() = runTest {
+        val server = MockWebServer()
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """
+                    {
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "{\"translation\":\"Good morning.\",\"notes\":\"• Polite morning greeting\"}"
+                        }
+                      ]
+                    }
+                    """.trimIndent(),
+                ),
+        )
+        val secretKey = "sk-ant-secret-key-999"
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(401)
+                .setBody("""{"error":{"message":"invalid x-api-key $secretKey"}}"""),
+        )
+        server.start()
+        try {
+            val client = OpenAiCompatibleLlmTranslator(OkHttpClient())
+            val result = client.translate(
+                request = TranslationRequest(sentence = "おはようございます。"),
+                provider = LlmProvider.Anthropic,
+                endpointUrl = server.url("/v1/messages").toString(),
+                apiKey = secretKey,
+                model = "claude-haiku-5-5",
+                includeGrammarNotes = true,
+                includeSurroundingContext = false,
+                targetLanguageCode = "en",
+            )
+            assertEquals("Good morning.", result.translation)
+            assertEquals("• Polite morning greeting", result.notes)
+            assertEquals("claude-haiku-5-5", result.model)
+
+            val recorded = server.takeRequest()
+            assertEquals(secretKey, recorded.getHeader("x-api-key"))
+            assertEquals("2023-06-01", recorded.getHeader("anthropic-version"))
+            assertNull(recorded.getHeader("Authorization"))
+            val body = recorded.body.readUtf8()
+            assertTrue(body.contains(""""system":"""))
+            assertTrue(body.contains("おはようございます。"))
+
+            val authError = try {
+                client.translate(
+                    request = TranslationRequest(sentence = "テスト。"),
+                    provider = LlmProvider.Anthropic,
+                    endpointUrl = server.url("/v1/messages").toString(),
+                    apiKey = secretKey,
+                    model = "claude-haiku-5-5",
+                    includeGrammarNotes = false,
+                    includeSurroundingContext = false,
+                    targetLanguageCode = "en",
+                )
+                null
+            } catch (e: TranslationException) {
+                e
+            }
+            assertEquals(TranslationFailure.Authentication, authError?.failure)
+            assertFalse(authError?.message.orEmpty().contains(secretKey))
+            assertTrue(authError?.message.orEmpty().contains("***"))
         } finally {
             server.shutdown()
         }
@@ -108,9 +182,10 @@ class LlmTranslationClientTest {
             val error = try {
                 client.translate(
                     request = TranslationRequest(sentence = "テスト。"),
+                    provider = LlmProvider.OpenRouter,
                     endpointUrl = server.url("/v1/chat/completions").toString(),
                     apiKey = secretKey,
-                    model = "google/gemini-2.5-flash",
+                    model = "google/gemini-3.8-flash",
                     includeGrammarNotes = false,
                     includeSurroundingContext = false,
                     targetLanguageCode = "en",
@@ -131,8 +206,8 @@ class LlmTranslationClientTest {
     @Test
     fun validatesHttpsAndAllowsPrivateHttpOnly() {
         assertEquals(
-            "https://openrouter.ai/api/v1/chat/completions",
-            validateTranslationEndpointUrl("  https://openrouter.ai/api/v1/chat/completions  "),
+            "https://api.anthropic.com/v1/messages",
+            validateTranslationEndpointUrl("  https://api.anthropic.com/v1/messages  "),
         )
         assertEquals(
             "http://127.0.0.1:11434/v1/chat/completions",
