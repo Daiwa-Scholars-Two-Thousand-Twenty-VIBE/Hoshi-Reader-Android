@@ -179,7 +179,7 @@ class OpenAiCompatibleLlmTranslator internal constructor(
         val host = runCatching { URI(url).host?.lowercase(Locale.ROOT) }.getOrNull()
         if (host == "openrouter.ai" || host?.endsWith(".openrouter.ai") == true) {
             builder.header("HTTP-Referer", "https://github.com/Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android")
-            builder.header("X-Title", "Hoshi Reader")
+            builder.header("X-Title", "Shiori")
         }
         return builder.build()
     }

@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Hoshi Reader</string>
+    <string name="app_name">Shiori</string>
     <string name="process_text_lookup_label">Hoshi 查词</string>
     <string name="action_ok">确定</string>
     <string name="action_cancel">取消</string>

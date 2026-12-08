@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Hoshi Reader</string>
+    <string name="app_name">Shiori</string>
     <string name="process_text_lookup_label">Hoshi Lookup</string>
     <string name="action_ok">OK</string>
     <string name="action_cancel">Cancel</string>
