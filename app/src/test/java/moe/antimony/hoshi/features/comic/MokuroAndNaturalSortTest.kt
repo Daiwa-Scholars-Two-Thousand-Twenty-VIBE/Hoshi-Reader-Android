@@ -124,5 +124,43 @@ class MokuroAndNaturalSortTest {
         assertEquals(1500f, fitWidth.height, 0.5f)
         assertEquals(0f, fitWidth.left, 0.5f)
         assertEquals(-250f, fitWidth.top, 0.5f)
+
+        // Zoomed + panned OCR box projection: 2x zoom centered on 1000x1000 viewport with pan (100, -50).
+        // Image is 1000x1000 (fills viewport). Screen box (600, 450) -> (800, 650):
+        // x1 = (600 - 500 - 100)/2 + 500 = 500 -> 0.50; x2 = (800 - 500 - 100)/2 + 500 = 600 -> 0.60
+        // y1 = (450 - 500 - (-50))/2 + 500 = 500 -> 0.50; y2 = (650 - 500 - (-50))/2 + 500 = 600 -> 0.60
+        val squareBounds = ImageDisplayRect(0f, 0f, 1000f, 1000f)
+        val zoomedRegion = mapScreenBoxToNormalizedRegion(
+            startX = 600f,
+            startY = 450f,
+            endX = 800f,
+            endY = 650f,
+            imageBounds = squareBounds,
+            containerWidth = 1000f,
+            containerHeight = 1000f,
+            zoom = 2f,
+            panX = 100f,
+            panY = -50f,
+        )
+        assertEquals(0.5f, zoomedRegion.left, 0.001f)
+        assertEquals(0.5f, zoomedRegion.top, 0.001f)
+        assertEquals(0.6f, zoomedRegion.right, 0.001f)
+        assertEquals(0.6f, zoomedRegion.bottom, 0.001f)
+    }
+
+    @Test
+    fun mokuroMatchesRelativePathBeforeBasenameAcrossNestedChapters() {
+        val raw = """
+            {
+              "version": "0.1.8",
+              "pages": [
+                {"img_path": "ch1/001.jpg", "img_width": 800, "img_height": 1200, "blocks": [{"box":[0,0,10,10],"lines":["一章"]}]},
+                {"img_path": "ch2/001.jpg", "img_width": 800, "img_height": 1200, "blocks": [{"box":[0,0,10,10],"lines":["二章"]}]}
+              ]
+            }
+        """.trimIndent()
+        val doc = MokuroParser.parse(raw)
+        val ch2Page = MokuroParser.findPage(doc, pageIndex = 0, cbzEntryName = "vol01/ch2/001.jpg")
+        assertEquals("二章", ch2Page?.blocks?.firstOrNull()?.text)
     }
 }

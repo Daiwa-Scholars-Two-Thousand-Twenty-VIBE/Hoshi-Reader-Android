@@ -172,4 +172,23 @@ class ComicVisionOcrAndGlossaryTest {
         val html = "<div><b>quietly</b>; gently</div>"
         assertEquals("quietly; gently", ComicDictionaryLookupService.extractReadableGlossary(html))
     }
+
+    @Test
+    fun visionParserHandlesArrayNotesAndBlankJsonTextWithoutLeakingJson() {
+        val client = VisionLlmOcrClient(OkHttpClient())
+        val withArrayNotes = client.parseVisionOcrResponse(
+            rawAssistant = """{"text":"行こう","translation":"Let's go","notes":["• volitional form","• casual"]}""",
+            model = "claude-haiku-5-5",
+            includeGrammarNotes = true,
+        )
+        assertEquals("行こう", withArrayNotes.text)
+        assertEquals("• volitional form\n• casual", withArrayNotes.visionNotes)
+
+        val emptyText = client.parseVisionOcrResponse(
+            rawAssistant = """{"text":"","translation":""}""",
+            model = "claude-haiku-5-5",
+            includeGrammarNotes = true,
+        )
+        assertEquals("", emptyText.text)
+    }
 }

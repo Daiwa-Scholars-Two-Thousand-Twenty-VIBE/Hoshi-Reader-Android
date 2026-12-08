@@ -15,19 +15,27 @@ internal object MokuroParser {
         return doc
     }
 
-    /** Matches a Mokuro page by image basename first, falling back to zero-based page index. */
+    /** Matches a Mokuro page by normalized relative path first, then unique basename/stem, falling back to zero-based page index. */
     fun findPage(
         document: MokuroDocument,
         pageIndex: Int,
         cbzEntryName: String? = null,
     ): MokuroPage? {
         if (!cbzEntryName.isNullOrBlank()) {
+            val targetRel = normalizePath(cbzEntryName)
+            val byExactPath = document.pages.firstOrNull { normalizePath(it.imgPath) == targetRel }
+            if (byExactPath != null) return byExactPath
+            val byPathSuffix = document.pages.firstOrNull { page ->
+                val p = normalizePath(page.imgPath)
+                p.endsWith("/$targetRel") || targetRel.endsWith("/$p")
+            }
+            if (byPathSuffix != null) return byPathSuffix
             val targetName = basename(cbzEntryName)
-            val byName = document.pages.firstOrNull { basename(it.imgPath) == targetName }
-            if (byName != null) return byName
+            val byNameMatches = document.pages.filter { basename(it.imgPath) == targetName }
+            if (byNameMatches.size == 1) return byNameMatches.first()
             val targetStem = targetName.substringBeforeLast('.')
-            val byStem = document.pages.firstOrNull { basename(it.imgPath).substringBeforeLast('.') == targetStem }
-            if (byStem != null) return byStem
+            val byStemMatches = document.pages.filter { basename(it.imgPath).substringBeforeLast('.') == targetStem }
+            if (byStemMatches.size == 1) return byStemMatches.first()
         }
         return document.pages.getOrNull(pageIndex)
     }
@@ -40,6 +48,9 @@ internal object MokuroParser {
             .mapNotNull { page.blocks.getOrNull(it)?.text?.takeIf(String::isNotBlank) }
         return before to after
     }
+
+    private fun normalizePath(path: String): String =
+        path.replace('\\', '/').trimStart('/').lowercase(Locale.ROOT)
 
     private fun basename(path: String): String =
         path.replace('\\', '/').substringAfterLast('/').lowercase(Locale.ROOT)

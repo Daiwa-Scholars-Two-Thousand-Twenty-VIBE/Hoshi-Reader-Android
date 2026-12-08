@@ -284,7 +284,9 @@ fun AppShell(
                     onOpenReader = ::openReader,
                     onOpenComics = {
                         selectedTab = MainTab.Books
-                        booksBackStack.add(AppRoute.ComicLibraryRoute)
+                        if (booksBackStack.lastOrNull() != AppRoute.ComicLibraryRoute) {
+                            booksBackStack.add(AppRoute.ComicLibraryRoute)
+                        }
                     },
                     bookshelfRefreshKey = bookshelfRefreshKey,
                     dictionaryFocusRequestKey = dictionaryFocusRequestKey,
@@ -406,7 +408,12 @@ fun AppShell(
                     )
                 }
                 AppRoute.ComicLibraryRoute -> ComicLibraryScreen(
-                    onOpenComic = { comicId -> booksBackStack.add(AppRoute.ComicReaderRoute(comicId)) },
+                    onOpenComic = { comicId ->
+                        val target = AppRoute.ComicReaderRoute(comicId)
+                        if (booksBackStack.lastOrNull() != target) {
+                            booksBackStack.add(target)
+                        }
+                    },
                     onClose = ::popRoute,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -425,7 +432,9 @@ fun AppShell(
                     onOpenReader = ::openReader,
                     onOpenComics = {
                         selectedTab = MainTab.Books
-                        booksBackStack.add(AppRoute.ComicLibraryRoute)
+                        if (booksBackStack.lastOrNull() != AppRoute.ComicLibraryRoute) {
+                            booksBackStack.add(AppRoute.ComicLibraryRoute)
+                        }
                     },
                     bookshelfRefreshKey = bookshelfRefreshKey,
                     dictionaryFocusRequestKey = dictionaryFocusRequestKey,

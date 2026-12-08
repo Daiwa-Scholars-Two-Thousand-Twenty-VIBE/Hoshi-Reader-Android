@@ -68,6 +68,7 @@ class TranslationViewModel @Inject constructor(
     val settingsError: StateFlow<String?> = _settingsError.asStateFlow()
 
     private val requestGeneration = AtomicLong(0)
+    private val userRequestedLlmGeneration = AtomicLong(-1L)
     private var contextJob: Job? = null
     private var offlineJob: Job? = null
     private var llmJob: Job? = null
@@ -191,6 +192,7 @@ class TranslationViewModel @Inject constructor(
         generation: Long,
     ) {
         if (!currentSettings.hasApiKey) return
+        if (userRequestedLlmGeneration.get() == generation) return
         if (currentSettings.llmEnabled && currentSettings.llmAutoRun) {
             runLlmTranslation(request, currentSettings, generation, forceRefresh = false)
         } else {
@@ -213,6 +215,7 @@ class TranslationViewModel @Inject constructor(
     fun requestLlmTranslation(forceRefresh: Boolean = false) {
         if (_sheetState.value.request == null) return
         val generation = requestGeneration.get()
+        userRequestedLlmGeneration.set(generation)
         val pendingContext = contextJob
         llmJob?.cancel()
         _sheetState.update { it.copy(llmState = TranslationSectionState.Loading) }
@@ -343,12 +346,12 @@ class TranslationViewModel @Inject constructor(
         }
     }
 
-    fun saveApiKey(draft: String, remove: Boolean = false) {
+    fun saveApiKey(draft: String, remove: Boolean = false, provider: LlmProvider? = null) {
         _settingsError.value = null
         _connectionTestState.value = TranslationSectionState.Idle
         viewModelScope.launch {
             try {
-                settingsRepository.updateApiKey(draft, remove)
+                settingsRepository.updateApiKey(draft, remove, provider)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -459,6 +462,7 @@ class TranslationViewModel @Inject constructor(
                 includeGrammarNotes = currentSettings.includeGrammarNotes,
                 includeSurroundingContext = currentSettings.includeSurroundingContext,
                 targetLanguageCode = currentSettings.targetLanguageCode,
+                endpointUrl = currentSettings.effectiveEndpointUrl,
             )
             val cached = runCatching { cache.get(key) }.getOrNull() ?: return@launch
             if (requestGeneration.get() != generation) return@launch
@@ -491,6 +495,7 @@ class TranslationViewModel @Inject constructor(
                 includeGrammarNotes = currentSettings.includeGrammarNotes,
                 includeSurroundingContext = currentSettings.includeSurroundingContext,
                 targetLanguageCode = currentSettings.targetLanguageCode,
+                endpointUrl = currentSettings.effectiveEndpointUrl,
             )
             if (!forceRefresh) {
                 val cached = runCatching { cache.get(cacheKey) }.getOrNull()

@@ -281,7 +281,7 @@ internal fun TranslationSettingsView(
                                             onClick = {
                                                 val draft = apiKeyDraft
                                                 apiKeyDraft = ""
-                                                viewModel.saveApiKey(draft, remove = false)
+                                                viewModel.saveApiKey(draft, remove = false, provider = settings.llmProvider)
                                             },
                                             enabled = apiKeyDraft.isNotBlank(),
                                         ) {
@@ -291,7 +291,7 @@ internal fun TranslationSettingsView(
                                             HoshiOutlinedButton(
                                                 onClick = {
                                                     apiKeyDraft = ""
-                                                    viewModel.saveApiKey("", remove = true)
+                                                    viewModel.saveApiKey("", remove = true, provider = settings.llmProvider)
                                                 },
                                             ) {
                                                 Text(stringResource(R.string.translation_clear_key))

@@ -57,7 +57,18 @@ internal class ComicFolderImportPlanner<T>(
         val directImages = directChildren
             .filter { !it.isDirectory && isComicImageFile(it.name) }
 
-        if (directImages.isNotEmpty()) {
+        val directArchives = directChildren
+            .filter { !it.isDirectory && comicArchiveFormat(it.name) != null }
+
+        val directSubdirs = directChildren
+            .filter { it.isDirectory }
+            .sortedWith { a, b -> NaturalSortComparator.compare(a.name, b.name) }
+
+        // Avoid merging an entire series folder into one volume when the root only holds a cover/folder thumbnail.
+        val hasChildVolumesOrArchives = directArchives.isNotEmpty() ||
+            (directImages.size <= 2 && directSubdirs.any { collectImagesRecursively(it.key, prefix = "").isNotEmpty() })
+
+        if (directImages.isNotEmpty() && !hasChildVolumesOrArchives) {
             val allImages = collectImagesRecursively(rootKey, prefix = "")
                 .sortedWith { a, b -> NaturalSortComparator.compare(a.relativePath, b.relativePath) }
             val mokuroKey = directMokuroByStem[stemOf(rootTitle)]?.key
@@ -74,8 +85,7 @@ internal class ComicFolderImportPlanner<T>(
         val items = mutableListOf<ComicFolderImportItem<T>>()
 
         // Direct CBZ / ZIP / PDF archives inside the picked folder.
-        directChildren
-            .filter { !it.isDirectory }
+        directArchives
             .sortedWith { a, b -> NaturalSortComparator.compare(a.name, b.name) }
             .forEach { child ->
                 val format = comicArchiveFormat(child.name) ?: return@forEach
@@ -89,14 +99,12 @@ internal class ComicFolderImportPlanner<T>(
             }
 
         // Direct volume subfolders containing images (recursively).
-        directChildren
-            .filter { it.isDirectory }
-            .sortedWith { a, b -> NaturalSortComparator.compare(a.name, b.name) }
-            .forEach { subdir ->
+        directSubdirs.forEach { subdir ->
                 val images = collectImagesRecursively(subdir.key, prefix = "")
                     .sortedWith { a, b -> NaturalSortComparator.compare(a.relativePath, b.relativePath) }
                 if (images.isEmpty()) return@forEach
-                val siblingMokuro = directMokuroByStem[stemOf(subdir.name)]?.key
+                val siblingMokuro = directMokuroByStem[subdir.name.trim().lowercase(Locale.ROOT)]?.key
+                    ?: directMokuroByStem[stemOf(subdir.name)]?.key
                 val innerMokuro = if (siblingMokuro == null) {
                     tree.children(subdir.key)
                         .firstOrNull { !it.isDirectory && !it.isVirtual && isMokuroFile(it.name) }

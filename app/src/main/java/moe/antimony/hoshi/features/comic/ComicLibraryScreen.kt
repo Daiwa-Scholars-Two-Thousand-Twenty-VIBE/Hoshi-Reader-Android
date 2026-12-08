@@ -42,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,7 +77,7 @@ internal fun ComicLibraryScreen(
     val books by viewModel.books.collectAsStateWithLifecycle()
     val busy by viewModel.libraryBusy.collectAsStateWithLifecycle()
     val error by viewModel.libraryError.collectAsStateWithLifecycle()
-    var mokuroTargetId by remember { mutableStateOf<String?>(null) }
+    var mokuroTargetId by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteCandidate by remember { mutableStateOf<ComicBookEntry?>(null) }
 
     LaunchedEffect(Unit) {

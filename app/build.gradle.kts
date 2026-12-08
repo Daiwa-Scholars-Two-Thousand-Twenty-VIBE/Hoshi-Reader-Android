@@ -121,6 +121,7 @@ android {
             }
         }
         release {
+            applicationIdSuffix = ".shiori"
             isMinifyEnabled = true
             isShrinkResources = true
             manifestPlaceholders["appLabel"] = "Shiori"

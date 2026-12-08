@@ -120,6 +120,7 @@ class TranslationCache @Inject constructor(
             includeGrammarNotes: Boolean,
             includeSurroundingContext: Boolean,
             targetLanguageCode: String,
+            endpointUrl: String = "",
         ): String {
             val digest = MessageDigest.getInstance("SHA-256")
             fun feed(part: String) {
@@ -128,6 +129,9 @@ class TranslationCache @Inject constructor(
             }
             feed("llm-v2")
             feed(provider.name)
+            if (provider == LlmProvider.Custom) {
+                feed(endpointUrl.trim())
+            }
             feed(model.trim())
             feed(includeGrammarNotes.toString())
             feed(request.sourceLanguageId)

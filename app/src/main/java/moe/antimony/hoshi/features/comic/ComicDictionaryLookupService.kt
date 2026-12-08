@@ -14,21 +14,32 @@ import moe.antimony.hoshi.di.IoDispatcher
 import moe.antimony.hoshi.dictionary.DictionaryRepository
 import org.jsoup.Jsoup
 
+internal data class ComicWordLookupResult(
+    val effectiveOffset: Int,
+    val entries: List<ComicDictionaryEntry>,
+)
+
 /** Bridges Comic/OCR text taps directly into Hoshi's offline Yomitan dictionary engine. */
 @Singleton
 internal class ComicDictionaryLookupService @Inject constructor(
     private val dictionaryRepository: DictionaryRepository,
     @param:IoDispatcher private val io: CoroutineDispatcher,
 ) {
-    suspend fun lookupAtOffset(text: String, charOffset: Int): List<ComicDictionaryEntry> = withContext(io) {
-        if (text.isBlank()) return@withContext emptyList()
-        val safeOffset = charOffset.coerceIn(0, (text.length - 1).coerceAtLeast(0))
-        val slice = text.substring(safeOffset).take(24).trim()
-        if (slice.isEmpty()) return@withContext emptyList()
+    suspend fun lookupAtOffset(text: String, charOffset: Int): ComicWordLookupResult = withContext(io) {
+        if (text.isBlank()) return@withContext ComicWordLookupResult(0, emptyList())
+        var effectiveOffset = charOffset.coerceIn(0, (text.length - 1).coerceAtLeast(0))
+        while (effectiveOffset < text.length && text[effectiveOffset].isWhitespace()) {
+            effectiveOffset++
+        }
+        if (effectiveOffset >= text.length) {
+            return@withContext ComicWordLookupResult(charOffset.coerceIn(0, text.lastIndex), emptyList())
+        }
+        val slice = text.substring(effectiveOffset).take(24).trimEnd()
+        if (slice.isEmpty()) return@withContext ComicWordLookupResult(effectiveOffset, emptyList())
         val results = runCatching {
             dictionaryRepository.lookup(text = slice, maxResults = 8, scanLength = 16)
         }.getOrDefault(emptyList())
-        results.map { result ->
+        val entries = results.map { result ->
             val defs = result.term.glossaries.mapNotNull { entry ->
                 val readable = extractReadableGlossary(entry.glossary)
                 if (readable.isBlank()) null else entry.dictName to readable
@@ -40,6 +51,7 @@ internal class ComicDictionaryLookupService @Inject constructor(
                 definitions = defs,
             )
         }
+        ComicWordLookupResult(effectiveOffset = effectiveOffset, entries = entries)
     }
 
     companion object {

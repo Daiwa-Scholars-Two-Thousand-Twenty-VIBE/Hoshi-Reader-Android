@@ -13,12 +13,16 @@ import android.provider.OpenableColumns
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.nio.charset.Charset
 import java.util.Locale
 import java.util.UUID
 import java.util.zip.ZipFile
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -97,6 +101,7 @@ class ComicRepository @Inject constructor(
     ): List<ComicBookEntry> = withContext(io) {
         if (uris.isEmpty()) return@withContext emptyList()
         val named = uris.map { uri -> uri to (queryDisplayName(contentResolver, uri) ?: uri.lastPathSegment ?: "file") }
+            .filterNot { (_, name) -> ComicFolderImportPlanner.isIgnoredName(name) }
         val mokuroUris = named.filter { (_, name) -> ComicFolderImportPlanner.isMokuroFile(name) }
         val mokuroByStem = mokuroUris.associateBy { (_, name) -> ComicFolderImportPlanner.stemOf(name) }
         val imageUris = named.filter { (_, name) -> ComicFolderImportPlanner.isComicImageFile(name) }
@@ -108,20 +113,26 @@ class ComicRepository @Inject constructor(
         val errors = mutableListOf<String>()
 
         for ((uri, name) in otherUris) {
-            runCatching {
+            currentCoroutineContext().ensureActive()
+            try {
                 val entry = importFromUri(contentResolver, uri)
                 val matchingMokuro = mokuroByStem[ComicFolderImportPlanner.stemOf(name)]?.first
                     ?: if (otherUris.size == 1 && imageUris.isEmpty() && mokuroUris.size == 1) mokuroUris.first().first else null
-                if (matchingMokuro != null && !entry.hasMokuro) {
+                val finalEntry = if (matchingMokuro != null && !entry.hasMokuro) {
                     runCatching { attachMokuro(entry.id, contentResolver, matchingMokuro) }.getOrDefault(entry)
                 } else {
                     entry
                 }
-            }.onSuccess { imported += it }
-                .onFailure { errors += "$name: ${it.message ?: "Import failed."}" }
+                imported += finalEntry
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                errors += "$name: ${error.message ?: "Import failed."}"
+            }
         }
 
         if (imageUris.isNotEmpty()) {
+            currentCoroutineContext().ensureActive()
             val sortedImages = imageUris.sortedWith { a, b -> NaturalSortComparator.compare(a.second, b.second) }
             val volumeTitle = deriveVolumeTitleFromImageNames(sortedImages.map { it.second })
             val mokuroJson = (mokuroByStem[ComicFolderImportPlanner.stemOf(volumeTitle)]?.first
@@ -130,8 +141,8 @@ class ComicRepository @Inject constructor(
                     contentResolver.openInputStream(mokuroUri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                 }.getOrNull()
             }
-            runCatching {
-                importImageFolder(
+            try {
+                imported += importImageFolder(
                     title = volumeTitle,
                     images = sortedImages.map { (uri, name) ->
                         name to {
@@ -141,8 +152,11 @@ class ComicRepository @Inject constructor(
                     },
                     mokuroJson = mokuroJson,
                 )
-            }.onSuccess { imported += it }
-                .onFailure { errors += it.message ?: "Failed to import images." }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                errors += error.message ?: "Failed to import images."
+            }
         }
 
         if (imported.isEmpty() && errors.isNotEmpty()) {
@@ -169,15 +183,16 @@ class ComicRepository @Inject constructor(
         val imported = mutableListOf<ComicBookEntry>()
         val errors = mutableListOf<String>()
         for (item in plan) {
+            currentCoroutineContext().ensureActive()
             when (item) {
                 is ComicFolderImportItem.ImageVolume -> {
-                    runCatching {
+                    try {
                         val mokuroJson = item.mokuroKey?.let { uri ->
                             runCatching {
                                 contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                             }.getOrNull()
                         }
-                        importImageFolder(
+                        imported += importImageFolder(
                             title = item.title,
                             images = item.images.map { img ->
                                 img.relativePath to {
@@ -187,11 +202,14 @@ class ComicRepository @Inject constructor(
                             },
                             mokuroJson = mokuroJson,
                         )
-                    }.onSuccess { imported += it }
-                        .onFailure { errors += "${item.title}: ${it.message ?: "Import failed."}" }
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        errors += "${item.title}: ${error.message ?: "Import failed."}"
+                    }
                 }
                 is ComicFolderImportItem.ArchiveFile -> {
-                    runCatching {
+                    try {
                         val input = contentResolver.openInputStream(item.fileKey)
                             ?: throw IllegalArgumentException("Could not open ${item.displayName}.")
                         val entry = input.use { stream ->
@@ -201,13 +219,17 @@ class ComicRepository @Inject constructor(
                                 format = item.format,
                             )
                         }
-                        if (item.mokuroKey != null && !entry.hasMokuro) {
+                        val finalEntry = if (item.mokuroKey != null && !entry.hasMokuro) {
                             runCatching { attachMokuro(entry.id, contentResolver, item.mokuroKey) }.getOrDefault(entry)
                         } else {
                             entry
                         }
-                    }.onSuccess { imported += it }
-                        .onFailure { errors += "${item.displayName}: ${it.message ?: "Import failed."}" }
+                        imported += finalEntry
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        errors += "${item.displayName}: ${error.message ?: "Import failed."}"
+                    }
                 }
             }
         }
@@ -230,6 +252,7 @@ class ComicRepository @Inject constructor(
             val sorted = images.sortedWith { a, b -> NaturalSortComparator.compare(a.first, b.first) }
             val writtenFiles = mutableListOf<File>()
             sorted.forEachIndexed { idx, (rawRelPath, streamFactory) ->
+                currentCoroutineContext().ensureActive()
                 val safeRel = sanitizeRelativeImagePath(rawRelPath, idx)
                 val outFile = File(pagesDir, safeRel)
                 // Guard against path traversal and collisions.
@@ -309,7 +332,7 @@ class ComicRepository @Inject constructor(
             val coverFileName: String?
             when (format) {
                 ComicFormat.Cbz -> {
-                    ZipFile(targetFile).use { zip ->
+                    openZipFile(targetFile).use { zip ->
                         val imageEntries = sortedCbzImageEntries(zip)
                         require(imageEntries.isNotEmpty()) { "CBZ archive contains no supported images." }
                         pageCount = imageEntries.size
@@ -402,7 +425,7 @@ class ComicRepository @Inject constructor(
             ComicFormat.Cbz -> {
                 val file = bookFile(entry)
                 if (!file.isFile) return@withContext emptyList()
-                ZipFile(file).use { sortedCbzImageEntries(it) }
+                openZipFile(file).use { sortedCbzImageEntries(it) }
             }
             ComicFormat.ImageFolder -> {
                 val pagesDir = bookFile(entry)
@@ -422,7 +445,7 @@ class ComicRepository @Inject constructor(
         when (entry.format) {
             ComicFormat.Cbz -> {
                 require(file.isFile) { "Book file is missing." }
-                ZipFile(file).use { zip ->
+                openZipFile(file).use { zip ->
                     val names = sortedCbzImageEntries(zip)
                     val targetName = names.getOrNull(pageIndex)
                         ?: throw IndexOutOfBoundsException("Page $pageIndex out of bounds (${names.size}).")
@@ -462,14 +485,19 @@ class ComicRepository @Inject constructor(
         val normalized = region.normalized()
         require(normalized.isMeaningful()) { "Selected region is too small for OCR." }
         val pageBitmap = renderPage(entry, pageIndex, OCR_PAGE_MAX_EDGE_PX)
-        try {
+        var cropped: Bitmap? = null
+        return@withContext try {
             val left = (normalized.left * pageBitmap.width).toInt().coerceIn(0, pageBitmap.width - 1)
             val top = (normalized.top * pageBitmap.height).toInt().coerceIn(0, pageBitmap.height - 1)
             val right = (normalized.right * pageBitmap.width).toInt().coerceIn(left + 1, pageBitmap.width)
             val bottom = (normalized.bottom * pageBitmap.height).toInt().coerceIn(top + 1, pageBitmap.height)
-            Bitmap.createBitmap(pageBitmap, left, top, right - left, bottom - top)
+            cropped = Bitmap.createBitmap(pageBitmap, left, top, right - left, bottom - top)
+            cropped
         } finally {
-            pageBitmap.recycle()
+            // Bitmap.createBitmap returns pageBitmap itself when cropping the full immutable bitmap.
+            if (cropped !== pageBitmap) {
+                pageBitmap.recycle()
+            }
         }
     }
 
@@ -534,6 +562,13 @@ class ComicRepository @Inject constructor(
         val parsed = runCatching {
             json.decodeFromString<ComicLibraryIndex>(indexFile.readText(Charsets.UTF_8))
         }.getOrNull()
+        if (parsed == null) {
+            // Preserve the corrupt index file as a backup before starting clean.
+            runCatching {
+                val backup = File(comicsRoot, "${indexFile.name}.corrupt")
+                indexFile.copyTo(backup, overwrite = true)
+            }
+        }
         _books.value = parsed?.books.orEmpty().sortedByDescending { it.lastAccess }
     }
 
@@ -553,7 +588,7 @@ class ComicRepository @Inject constructor(
         renderer.openPage(pageIndex).use { page ->
             val srcW = page.width.coerceAtLeast(1)
             val srcH = page.height.coerceAtLeast(1)
-            val scale = minOf(maxEdgePx.toFloat() / maxOf(srcW, srcH).toFloat(), 3.0f).coerceAtLeast(0.5f)
+            val scale = minOf(maxEdgePx.toFloat() / maxOf(srcW, srcH).toFloat(), 3.0f).coerceAtLeast(0.1f)
             val width = (srcW * scale).toInt().coerceAtLeast(1)
             val height = (srcH * scale).toInt().coerceAtLeast(1)
             val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -624,6 +659,13 @@ class ComicRepository @Inject constructor(
         private const val OCR_PAGE_MAX_EDGE_PX = 2800
 
         private val IMAGE_EXTENSIONS = ComicFolderImportPlanner.IMAGE_EXTENSIONS
+
+        /** Opens a ZIP/CBZ archive, falling back to Shift_JIS for Japanese Windows archives without the UTF-8 flag. */
+        internal fun openZipFile(file: File): ZipFile = try {
+            ZipFile(file)
+        } catch (error: IllegalArgumentException) {
+            ZipFile(file, Charset.forName("Shift_JIS"))
+        }
 
         internal fun sortedCbzImageEntries(zip: ZipFile): List<String> =
             zip.entries().asSequence()

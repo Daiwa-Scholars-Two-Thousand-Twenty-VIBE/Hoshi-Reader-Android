@@ -342,16 +342,23 @@ class VisionLlmOcrClient internal constructor(
             ?: OpenAiCompatibleLlmTranslator.extractFirstJsonObject(cleaned)?.let {
                 runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull()
             }
+        val hasTextField = obj?.containsKey("text") == true
         val text = (obj?.get("text") as? JsonPrimitive)?.contentOrNull?.trim()
         val translation = (obj?.get("translation") as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
         val notes = if (includeGrammarNotes) {
-            (obj?.get("notes") as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
+            when (val notesEl = obj?.get("notes")) {
+                is JsonPrimitive -> notesEl.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
+                is JsonArray -> notesEl.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotBlank) }
+                    .joinToString("\n")
+                    .takeIf { it.isNotBlank() }
+                else -> null
+            }
         } else {
             null
         }
-        return if (!text.isNullOrBlank()) {
+        return if (hasTextField) {
             ComicOcrResult(
-                text = text,
+                text = text.orEmpty(),
                 source = ComicOcrSource.VisionLlm,
                 visionTranslation = translation,
                 visionNotes = notes,

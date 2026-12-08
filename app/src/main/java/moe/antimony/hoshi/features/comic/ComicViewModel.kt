@@ -10,11 +10,14 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -73,6 +76,7 @@ internal class ComicViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val translationSettings: StateFlow<TranslationSettings> = translationSettingsRepository.settings
+        .catch { emit(TranslationSettings()) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, TranslationSettings())
 
     private val _libraryBusy = MutableStateFlow(false)
@@ -90,9 +94,12 @@ internal class ComicViewModel @Inject constructor(
     private val pageLoadGeneration = AtomicLong(0)
     private val lookupGeneration = AtomicLong(0)
 
+    private var openBookJob: Job? = null
     private var pageJob: Job? = null
     private var prefetchJob: Job? = null
     private var lookupJob: Job? = null
+    private var wordLookupJob: Job? = null
+    private var aiTranslateJob: Job? = null
     private var visionJob: Job? = null
 
     init {
@@ -179,15 +186,20 @@ internal class ComicViewModel @Inject constructor(
     fun openBook(comicId: String) {
         if (_readerState.value.book?.id == comicId && _readerState.value.pageBitmap != null) return
         closeBook()
-        viewModelScope.launch {
+        val gen = pageLoadGeneration.incrementAndGet()
+        openBookJob = viewModelScope.launch {
             _readerState.value = ComicReaderUiState(loadingPage = true)
             val entry = comicRepository.getBook(comicId)
+            if (pageLoadGeneration.get() != gen) return@launch
             if (entry == null) {
                 _readerState.value = ComicReaderUiState(pageError = "Book not found.")
                 return@launch
             }
-            activeMokuro = comicRepository.loadMokuro(entry)
-            activeCbzEntries = comicRepository.pageEntryNames(entry)
+            val mokuro = comicRepository.loadMokuro(entry)
+            val entries = comicRepository.pageEntryNames(entry)
+            if (pageLoadGeneration.get() != gen) return@launch
+            activeMokuro = mokuro
+            activeCbzEntries = entries
             _readerState.value = ComicReaderUiState(
                 book = entry,
                 currentPage = entry.currentPage,
@@ -201,9 +213,12 @@ internal class ComicViewModel @Inject constructor(
     fun closeBook() {
         pageLoadGeneration.incrementAndGet()
         lookupGeneration.incrementAndGet()
+        openBookJob?.cancel()
         pageJob?.cancel()
         prefetchJob?.cancel()
         lookupJob?.cancel()
+        wordLookupJob?.cancel()
+        aiTranslateJob?.cancel()
         visionJob?.cancel()
         pageCache.evictAll()
         activeMokuro = null
@@ -320,7 +335,12 @@ internal class ComicViewModel @Inject constructor(
             try {
                 cropped = comicRepository.cropPageForOcr(book, state.currentPage, normalized)
                 val settings = runCatching { translationSettingsRepository.current() }.getOrDefault(translationSettings.value)
-                val jpegBytes = if (settings.hasApiKey) VisionLlmOcrClient.encodeBitmapForVision(cropped) else null
+                val willAutoRunVision = settings.hasApiKey && settings.llmEnabled && settings.llmAutoRun
+                val jpegBytes = if (willAutoRunVision) {
+                    withContext(Dispatchers.Default) { VisionLlmOcrClient.encodeBitmapForVision(cropped) }
+                } else {
+                    null
+                }
                 val mlKitText = runCatching { offlineOcrEngine.recognizeJapanese(cropped) }.getOrDefault("")
                 if (lookupGeneration.get() != gen) return@launch
                 if (mlKitText.isNotBlank()) {
@@ -331,6 +351,7 @@ internal class ComicViewModel @Inject constructor(
                                 source = ComicOcrSource.MlKitOffline,
                                 ocrLoading = false,
                                 ocrError = null,
+                                llmTranslation = if (!settings.hasApiKey) TranslationSectionState.NotConfigured else TranslationSectionState.Idle,
                             ),
                         )
                     }
@@ -343,12 +364,13 @@ internal class ComicViewModel @Inject constructor(
                         current.copy(
                             lookupSheet = current.lookupSheet?.copy(
                                 ocrLoading = false,
-                                ocrError = if (settings.hasApiKey) null else "No text detected by offline OCR.",
+                                ocrError = if (willAutoRunVision) null else "No text detected by offline OCR.",
+                                llmTranslation = if (!settings.hasApiKey) TranslationSectionState.NotConfigured else TranslationSectionState.Idle,
                             ),
                         )
                     }
                 }
-                if (jpegBytes != null && settings.hasApiKey && settings.llmEnabled && settings.llmAutoRun) {
+                if (jpegBytes != null && willAutoRunVision) {
                     runVisionOcr(jpegBytes, settings, gen)
                 }
             } catch (error: CancellationException) {
@@ -399,7 +421,7 @@ internal class ComicViewModel @Inject constructor(
                     )
                 }
                 cropped = comicRepository.cropPageForOcr(book, state.currentPage, region)
-                val jpegBytes = VisionLlmOcrClient.encodeBitmapForVision(cropped)
+                val jpegBytes = withContext(Dispatchers.Default) { VisionLlmOcrClient.encodeBitmapForVision(cropped) }
                 runVisionOcr(jpegBytes, settings, gen)
             } catch (error: CancellationException) {
                 throw error
@@ -425,16 +447,17 @@ internal class ComicViewModel @Inject constructor(
         if (text.isBlank()) return
         val clamped = charOffset.coerceIn(0, text.lastIndex)
         val gen = lookupGeneration.get()
-        viewModelScope.launch {
-            val entries = dictionaryLookupService.lookupAtOffset(text, clamped)
+        wordLookupJob?.cancel()
+        wordLookupJob = viewModelScope.launch {
+            val lookup = dictionaryLookupService.lookupAtOffset(text, clamped)
             if (lookupGeneration.get() != gen) return@launch
-            val matchedLen = entries.firstOrNull()?.matched?.length ?: 1
+            val matchedLen = lookup.entries.firstOrNull()?.matched?.length ?: 1
             _readerState.update { current ->
                 current.copy(
                     lookupSheet = current.lookupSheet?.copy(
-                        tappedCharIndex = clamped,
+                        tappedCharIndex = lookup.effectiveOffset,
                         matchedSpanLength = matchedLen,
-                        dictionaryEntries = entries,
+                        dictionaryEntries = lookup.entries,
                     ),
                 )
             }
@@ -445,7 +468,8 @@ internal class ComicViewModel @Inject constructor(
         val sheet = _readerState.value.lookupSheet ?: return
         if (sheet.text.isBlank()) return
         val gen = lookupGeneration.get()
-        viewModelScope.launch {
+        aiTranslateJob?.cancel()
+        aiTranslateJob = viewModelScope.launch {
             val settings = runCatching { translationSettingsRepository.current() }.getOrDefault(translationSettings.value)
             if (!settings.hasApiKey) {
                 _readerState.update { it.copy(lookupSheet = it.lookupSheet?.copy(llmTranslation = TranslationSectionState.NotConfigured)) }
@@ -459,6 +483,8 @@ internal class ComicViewModel @Inject constructor(
     fun dismissLookupSheet() {
         lookupGeneration.incrementAndGet()
         lookupJob?.cancel()
+        wordLookupJob?.cancel()
+        aiTranslateJob?.cancel()
         visionJob?.cancel()
         _readerState.update { it.copy(lookupSheet = null) }
     }
@@ -488,6 +514,7 @@ internal class ComicViewModel @Inject constructor(
             it.copy(
                 book = book.copy(currentPage = pageIndex),
                 currentPage = pageIndex,
+                pageBitmap = null,
                 loadingPage = true,
                 pageError = null,
                 mokuroPage = mPage,
@@ -668,6 +695,7 @@ internal class ComicViewModel @Inject constructor(
             includeGrammarNotes = settings.includeGrammarNotes,
             includeSurroundingContext = settings.includeSurroundingContext,
             targetLanguageCode = settings.targetLanguageCode,
+            endpointUrl = settings.effectiveEndpointUrl,
         )
         if (!forceRefresh) {
             val cached = runCatching { translationCache.get(cacheKey) }.getOrNull()

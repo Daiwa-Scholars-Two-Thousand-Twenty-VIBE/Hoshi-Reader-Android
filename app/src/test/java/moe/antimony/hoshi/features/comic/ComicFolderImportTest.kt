@@ -89,6 +89,31 @@ class ComicFolderImportTest {
     }
 
     @Test
+    fun seriesRootWithCoverThumbnailAndDottedFolderNamePairsCorrectly() {
+        val tree = FakeFolderTree(
+            mapOf(
+                "series" to listOf(
+                    ComicFolderNode("cov", "cover.jpg", isDirectory = false),
+                    ComicFolderNode("v1", "Vol. 01", isDirectory = true),
+                    ComicFolderNode("v1m", "Vol. 01.mokuro", isDirectory = false),
+                    ComicFolderNode("v2", "Vol. 02", isDirectory = true),
+                    ComicFolderNode("v2m", "Vol. 02.mokuro", isDirectory = false),
+                ),
+                "v1" to listOf(ComicFolderNode("v1p1", "001.jpg", isDirectory = false)),
+                "v2" to listOf(ComicFolderNode("v2p1", "001.jpg", isDirectory = false)),
+            ),
+        )
+        val plan = ComicFolderImportPlanner(tree).plan("series", "My Series")
+        assertEquals(2, plan.size)
+        val v1 = plan[0] as ComicFolderImportItem.ImageVolume
+        val v2 = plan[1] as ComicFolderImportItem.ImageVolume
+        assertEquals("Vol. 01", v1.title)
+        assertEquals("v1m", v1.mokuroKey)
+        assertEquals("Vol. 02", v2.title)
+        assertEquals("v2m", v2.mokuroKey)
+    }
+
+    @Test
     fun repositoryImportsImageFolderWithNaturalOrderingAndMokuroMatching() = runTest {
         val tempDir = Files.createTempDirectory("hoshi-comic-folder-test").toFile()
         try {

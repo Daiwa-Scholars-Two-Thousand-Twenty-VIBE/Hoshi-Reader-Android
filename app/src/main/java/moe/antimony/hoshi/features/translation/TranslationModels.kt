@@ -39,6 +39,7 @@ data class TranslationSettings(
     val llmModel: String = DEFAULT_ANTHROPIC_MODEL,
     val encryptedApiKey: String = "",
     val encryptedAnthropicApiKey: String = "",
+    val encryptedCustomApiKey: String = "",
     val includeGrammarNotes: Boolean = true,
     val includeSurroundingContext: Boolean = true,
     val targetLanguageCode: String = "en",
@@ -46,7 +47,8 @@ data class TranslationSettings(
     val activeEncryptedApiKey: String
         get() = when (llmProvider) {
             LlmProvider.Anthropic -> encryptedAnthropicApiKey
-            LlmProvider.OpenRouter, LlmProvider.Custom -> encryptedApiKey
+            LlmProvider.OpenRouter -> encryptedApiKey
+            LlmProvider.Custom -> encryptedCustomApiKey
         }
 
     val hasApiKey: Boolean

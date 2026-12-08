@@ -312,7 +312,13 @@ class OpenAiCompatibleLlmTranslator internal constructor(
         val translation = (parsedObj?.get("translation") as? JsonPrimitive)?.contentOrNull?.trim()
         if (!translation.isNullOrBlank()) {
             val notes = if (includeGrammarNotes) {
-                (parsedObj["notes"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
+                when (val notesEl = parsedObj["notes"]) {
+                    is JsonPrimitive -> notesEl.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
+                    is JsonArray -> notesEl.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotBlank) }
+                        .joinToString("\n")
+                        .takeIf { it.isNotBlank() }
+                    else -> null
+                }
             } else {
                 null
             }

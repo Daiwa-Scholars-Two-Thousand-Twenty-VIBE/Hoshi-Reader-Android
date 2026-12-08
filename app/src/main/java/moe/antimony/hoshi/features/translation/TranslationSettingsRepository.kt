@@ -75,13 +75,15 @@ class TranslationSettingsRepository internal constructor(
             ?: throw TranslationException(TranslationFailure.Configuration, message = "Credential cipher unavailable")
         val existingCiphertext = when (targetProvider) {
             LlmProvider.Anthropic -> current.encryptedAnthropicApiKey
-            LlmProvider.OpenRouter, LlmProvider.Custom -> current.encryptedApiKey
+            LlmProvider.OpenRouter -> current.encryptedApiKey
+            LlmProvider.Custom -> current.encryptedCustomApiKey
         }
         val nextEncrypted = credentialCipher.update(draft, existingCiphertext, remove)
         return update { existing ->
             val withKey = when (targetProvider) {
                 LlmProvider.Anthropic -> existing.copy(encryptedAnthropicApiKey = nextEncrypted)
-                LlmProvider.OpenRouter, LlmProvider.Custom -> existing.copy(encryptedApiKey = nextEncrypted)
+                LlmProvider.OpenRouter -> existing.copy(encryptedApiKey = nextEncrypted)
+                LlmProvider.Custom -> existing.copy(encryptedCustomApiKey = nextEncrypted)
             }
             withKey.copy(
                 llmEnabled = when {
