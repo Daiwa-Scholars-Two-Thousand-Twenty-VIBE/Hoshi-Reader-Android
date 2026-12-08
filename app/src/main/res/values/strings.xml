@@ -1384,7 +1384,6 @@
     <string name="reader_count_pages" comment="Reader progress count unit">Pages</string>
     <string name="reader_page_measurement_failed">Could not calculate reader pages</string>
     <string name="translation_title">Sentence Translation</string>
-    <string name="translation_sheet_title">Sentence Translation</string>
     <string name="translation_settings_load_failed">Failed to load translation settings</string>
     <string name="translation_enabled">Show translate button in lookup popup</string>
     <string name="translation_enabled_description">Adds a sentence translation button to the top bar when you tap a word in the reader.</string>
@@ -1412,10 +1411,10 @@
     <string name="translation_offline_status_error">Model check failed</string>
     <string name="translation_ai_enabled">Enable AI translation</string>
     <string name="translation_ai_enabled_description">Translates sentences using the Claude API, OpenRouter, or a custom OpenAI-compatible endpoint.</string>
-    <string name="translation_provider_label">Provider</string>
+    <string name="translation_provider_label">AI provider</string>
     <string name="translation_provider_claude">Claude API</string>
     <string name="translation_provider_openrouter">OpenRouter</string>
-    <string name="translation_provider_custom">Custom</string>
+    <string name="translation_provider_custom">Custom URL</string>
     <string name="translation_ai_auto_run">Auto-translate on open</string>
     <string name="translation_ai_auto_run_description">Automatically query AI when opening sentence translation. Turn off to translate only when tapped.</string>
     <string name="translation_ai_surrounding_context">Send surrounding sentences</string>
@@ -1429,12 +1428,12 @@
     <string name="translation_api_key_placeholder_claude">sk-ant-…</string>
     <string name="translation_save_key">Save key</string>
     <string name="translation_clear_key">Clear key</string>
-    <string name="translation_model_label">Model</string>
+    <string name="translation_model_label">AI model</string>
     <string name="translation_apply_model">Apply model</string>
     <string name="translation_endpoint_label">API endpoint URL</string>
     <string name="translation_apply_endpoint">Apply URL</string>
     <string name="translation_reset_default">Reset default</string>
-    <string name="translation_test_connection">Test connection</string>
+    <string name="translation_test_connection">Test AI connection</string>
     <string name="translation_test_success">Connected: %1$s</string>
     <string name="translation_cache_section_title">Translation Cache</string>
     <string name="translation_cache_entries">Cached AI translations: %1$d</string>

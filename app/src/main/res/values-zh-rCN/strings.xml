@@ -1362,7 +1362,6 @@
     <string name="reader_count_pages" comment="Reader progress count unit">页</string>
     <string name="reader_page_measurement_failed">无法计算阅读页数</string>
     <string name="translation_title">整句翻译</string>
-    <string name="translation_sheet_title">整句翻译</string>
     <string name="translation_settings_load_failed">加载翻译设置失败</string>
     <string name="translation_enabled">在查词弹窗中显示翻译按钮</string>
     <string name="translation_enabled_description">在阅读器中点击词语时，在弹窗顶部栏显示整句翻译按钮。</string>
@@ -1390,10 +1389,10 @@
     <string name="translation_offline_status_error">模型状态检查失败</string>
     <string name="translation_ai_enabled">启用 AI 翻译</string>
     <string name="translation_ai_enabled_description">使用 Claude API、OpenRouter 或自定义 OpenAI 兼容接口进行翻译。</string>
-    <string name="translation_provider_label">服务商</string>
+    <string name="translation_provider_label">AI 服务商</string>
     <string name="translation_provider_claude">Claude API</string>
     <string name="translation_provider_openrouter">OpenRouter</string>
-    <string name="translation_provider_custom">自定义</string>
+    <string name="translation_provider_custom">自定义地址</string>
     <string name="translation_ai_auto_run">打开时自动翻译</string>
     <string name="translation_ai_auto_run_description">打开整句翻译面板时自动请求 AI；关闭后仅在手动点击时请求。</string>
     <string name="translation_ai_surrounding_context">发送上下文句子</string>
@@ -1407,12 +1406,12 @@
     <string name="translation_api_key_placeholder_claude">sk-ant-…</string>
     <string name="translation_save_key">保存密钥</string>
     <string name="translation_clear_key">清除密钥</string>
-    <string name="translation_model_label">模型</string>
+    <string name="translation_model_label">AI 模型</string>
     <string name="translation_apply_model">应用模型</string>
     <string name="translation_endpoint_label">API 接口地址</string>
     <string name="translation_apply_endpoint">应用地址</string>
     <string name="translation_reset_default">恢复默认</string>
-    <string name="translation_test_connection">测试连接</string>
+    <string name="translation_test_connection">测试 AI 连接</string>
     <string name="translation_test_success">连接成功：%1$s</string>
     <string name="translation_cache_section_title">翻译缓存</string>
     <string name="translation_cache_entries">已缓存 AI 译文：%1$d 条</string>

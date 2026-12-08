@@ -84,7 +84,7 @@ internal fun SentenceTranslationSheet(
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                text = stringResource(R.string.translation_sheet_title),
+                text = stringResource(R.string.translation_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
