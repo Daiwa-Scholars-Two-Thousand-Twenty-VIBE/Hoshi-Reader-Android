@@ -23,6 +23,10 @@ import moe.antimony.hoshi.features.sync.DriveAuthorizer
 import moe.antimony.hoshi.features.sync.DriveSyncDataSource
 import moe.antimony.hoshi.features.sync.TtuDriveHandler
 import moe.antimony.hoshi.features.sync.GoogleDriveAuth
+import moe.antimony.hoshi.features.translation.LlmSentenceTranslator
+import moe.antimony.hoshi.features.translation.MlKitOfflineSentenceTranslator
+import moe.antimony.hoshi.features.translation.OfflineSentenceTranslator
+import moe.antimony.hoshi.features.translation.OpenAiCompatibleLlmTranslator
 import moe.antimony.hoshi.features.update.AndroidUpdateDownloadManager
 import moe.antimony.hoshi.features.update.GitHubReleaseUpdateRepository
 import moe.antimony.hoshi.features.update.ReleaseUpdateRepository
@@ -73,4 +77,12 @@ internal interface HoshiBindingsModule {
     @Binds
     @Singleton
     fun bindReleaseUpdateRepository(repository: GitHubReleaseUpdateRepository): ReleaseUpdateRepository
+
+    @Binds
+    @Singleton
+    fun bindOfflineSentenceTranslator(translator: MlKitOfflineSentenceTranslator): OfflineSentenceTranslator
+
+    @Binds
+    @Singleton
+    fun bindLlmSentenceTranslator(translator: OpenAiCompatibleLlmTranslator): LlmSentenceTranslator
 }

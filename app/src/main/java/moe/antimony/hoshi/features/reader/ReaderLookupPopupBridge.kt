@@ -117,6 +117,7 @@ internal data class ReaderLookupPopupFramePayload(
     val ttsVisible: Boolean = false,
     val ttsWasPaused: Boolean = false,
     val ttsIsPlaying: Boolean = false,
+    val translateVisible: Boolean = false,
 ) {
     companion object {
         fun fromPopup(
@@ -134,6 +135,7 @@ internal data class ReaderLookupPopupFramePayload(
             ttsAvailable: Boolean = false,
             ttsWasPaused: Boolean = false,
             ttsIsPlaying: Boolean = false,
+            translateAvailable: Boolean = false,
         ): ReaderLookupPopupFramePayload {
             val state = popup.state
             val selectionRect = state.selection.rect
@@ -149,7 +151,8 @@ internal data class ReaderLookupPopupFramePayload(
                 bottomInset = state.bottomInset,
             ).calculate()
             val top = frame.centerY - frame.height / 2
-            val actionBarVisible = state.popupActionBar || backCount > 0 || forwardCount > 0
+            val translateVisible = translateAvailable && popupIndex == 0 && state.selection.sentence.isNotBlank()
+            val actionBarVisible = state.popupActionBar || backCount > 0 || forwardCount > 0 || translateVisible
             val hasSasayakiCue = popup.sasayakiCue != null
             val initialEntryJson = if (includeInitialEntryJson && entriesCount > 0) {
                 popup.entryJson(0)
@@ -174,6 +177,7 @@ internal data class ReaderLookupPopupFramePayload(
                 ttsVisible = ttsAvailable && !hasSasayakiCue && popup.readerChapterIndex != null && state.selection.normalizedOffset != null,
                 ttsWasPaused = ttsWasPaused,
                 ttsIsPlaying = ttsIsPlaying,
+                translateVisible = translateVisible,
                 sasayakiWasPaused = sasayakiWasPaused,
                 sasayakiIsPlaying = sasayakiIsPlaying,
                 darkMode = state.darkMode,
@@ -185,6 +189,7 @@ internal data class ReaderLookupPopupFramePayload(
                     backCount = backCount,
                     forwardCount = forwardCount,
                     hasSasayakiCue = hasSasayakiCue,
+                    translateVisible = translateVisible,
                 ),
                 iframeUrl = iframeUrl,
                 contentKey = popup.resultKey,
@@ -352,6 +357,11 @@ internal sealed class ReaderLookupPopupBridgeMessage {
         override val messageId: String?,
     ) : ReaderLookupPopupBridgeMessage()
 
+    data class TranslateSentence(
+        override val popupId: String,
+        override val messageId: String?,
+    ) : ReaderLookupPopupBridgeMessage()
+
     companion object {
         fun fromJson(message: String): ReaderLookupPopupBridgeMessage? {
             val payload = runCatching { readerPopupJson.parseToJsonElement(message).jsonObject }.getOrNull() ?: return null
@@ -465,6 +475,7 @@ internal sealed class ReaderLookupPopupBridgeMessage {
                 "sasayakiReplayCue" -> SasayakiReplayCue(popupId, messageId)
                 "sasayakiTogglePlayback" -> SasayakiTogglePlayback(popupId, messageId)
                 "sasayakiPlayForward" -> SasayakiPlayForward(popupId, messageId)
+                "translateSentence" -> TranslateSentence(popupId, messageId)
                 else -> null
             }
         }

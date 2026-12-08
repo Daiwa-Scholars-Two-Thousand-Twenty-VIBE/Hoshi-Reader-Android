@@ -15,6 +15,7 @@ import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -37,6 +38,7 @@ import moe.antimony.hoshi.R
 import moe.antimony.hoshi.features.audio.AudioSettingsView
 import moe.antimony.hoshi.features.backup.BackupSettingsView
 import moe.antimony.hoshi.features.sasayaki.SasayakiSettingsView
+import moe.antimony.hoshi.features.translation.TranslationSettingsView
 import moe.antimony.hoshi.features.wallpaper.BookCoverWallpaperSettingsView
 
 @Composable
@@ -72,6 +74,13 @@ fun AdvancedSettingsView(
     }
     if (destination == AdvancedDestination.BookCoverWallpaper) {
         BookCoverWallpaperSettingsView(
+            onClose = { destination = null },
+            modifier = modifier,
+        )
+        return
+    }
+    if (destination == AdvancedDestination.Translation) {
+        TranslationSettingsView(
             onClose = { destination = null },
             modifier = modifier,
         )
@@ -138,6 +147,7 @@ internal enum class AdvancedDestination {
     Audio,
     Sasayaki,
     Tts,
+    Translation,
     Backup,
     Syncing,
     BookCoverWallpaper,
@@ -147,6 +157,7 @@ internal enum class AdvancedSettingsIcon {
     Speaker,
     Voice,
     Waveform,
+    Translate,
     Cloud,
     ExternalDrive,
     Wallpaper,
@@ -176,6 +187,11 @@ internal fun advancedSettingsSections(): List<AdvancedSettingsSection> =
                     titleRes = R.string.advanced_sasayaki_audiobooks,
                     destination = AdvancedDestination.Sasayaki,
                     icon = AdvancedSettingsIcon.Waveform,
+                ),
+                AdvancedSettingsRow(
+                    titleRes = R.string.translation_title,
+                    destination = AdvancedDestination.Translation,
+                    icon = AdvancedSettingsIcon.Translate,
                 ),
             ),
         ),
@@ -213,6 +229,7 @@ private fun AdvancedSettingsIcon.imageVector(): ImageVector =
         AdvancedSettingsIcon.Speaker -> Icons.AutoMirrored.Rounded.VolumeUp
         AdvancedSettingsIcon.Voice -> Icons.Rounded.RecordVoiceOver
         AdvancedSettingsIcon.Waveform -> Icons.Rounded.GraphicEq
+        AdvancedSettingsIcon.Translate -> Icons.Rounded.Translate
         AdvancedSettingsIcon.Cloud -> Icons.Rounded.Cloud
         AdvancedSettingsIcon.ExternalDrive -> Icons.Rounded.Storage
         AdvancedSettingsIcon.Wallpaper -> Icons.Rounded.Wallpaper

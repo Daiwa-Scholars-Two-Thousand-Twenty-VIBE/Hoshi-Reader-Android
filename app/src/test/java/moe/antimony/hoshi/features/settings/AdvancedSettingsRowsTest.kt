@@ -13,7 +13,12 @@ class AdvancedSettingsRowsTest {
 
         assertEquals(
             listOf(
-                listOf(R.string.advanced_audio, R.string.tts_title, R.string.advanced_sasayaki_audiobooks),
+                listOf(
+                    R.string.advanced_audio,
+                    R.string.tts_title,
+                    R.string.advanced_sasayaki_audiobooks,
+                    R.string.translation_title,
+                ),
                 listOf(R.string.sync_title),
                 listOf(R.string.settings_book_cover_wallpaper),
                 listOf(R.string.settings_backup),

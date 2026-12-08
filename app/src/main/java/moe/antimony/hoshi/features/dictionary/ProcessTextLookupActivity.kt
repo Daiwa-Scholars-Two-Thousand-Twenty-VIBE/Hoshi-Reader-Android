@@ -517,6 +517,7 @@ private fun ProcessTextLookupOverlay(
                 is ReaderLookupPopupBridgeMessage.TtsTogglePlayback,
                 is ReaderLookupPopupBridgeMessage.TtsPlayForward,
                 is ReaderLookupPopupBridgeMessage.SasayakiPlayForward,
+                is ReaderLookupPopupBridgeMessage.TranslateSentence,
                 -> Unit
             }
         }

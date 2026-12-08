@@ -1024,3 +1024,17 @@ test('theme changes reach a retained iframe without replacing results or history
     assert.deepEqual(JSON.parse(JSON.stringify(messages)), [{type: 'setPopupTheme', darkMode: true, eInkMode: true}]);
     assert.equal(scene.document.getElementById('hoshi-reader-popup-layer').children[0].querySelector('.hoshi-reader-popup-iframe'), iframe);
 });
+
+test('translate button appears in action bar when translateVisible is true and dispatches translateSentence', () => {
+    const { host, document, window } = popupHost();
+    const messages = [];
+    window.HoshiReaderPopup = { postMessage: value => messages.push(JSON.parse(value)) };
+    const payload = { ...rootPopupPayload(), actionBarVisible: true, translateVisible: true };
+    host.renderStack({ popups: [payload] });
+    const bar = document.querySelectorAll('.hoshi-reader-popup-action-bar')[0];
+    assert.ok(bar);
+    const translateButton = bar.children.find(child => /translate\.svg/.test(child.style['--icon-url'] || ''));
+    assert.ok(translateButton);
+    translateButton.dispatchEvent('click');
+    assert.deepEqual(messages, [{ name: 'translateSentence', popupId: 'root' }]);
+});

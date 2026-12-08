@@ -220,12 +220,14 @@ internal fun popupSelectionOffsetY(
     backCount: Int,
     forwardCount: Int,
     hasSasayakiCue: Boolean,
+    translateVisible: Boolean = false,
 ): Double =
     frameTopDp + popupSelectionControlsHeight(
         popupActionBar = popupActionBar,
         backCount = backCount,
         forwardCount = forwardCount,
         hasSasayakiCue = hasSasayakiCue,
+        translateVisible = translateVisible,
     )
 
 private fun popupSelectionControlsHeight(
@@ -233,8 +235,9 @@ private fun popupSelectionControlsHeight(
     backCount: Int,
     forwardCount: Int,
     hasSasayakiCue: Boolean,
+    translateVisible: Boolean = false,
 ): Double =
-    (if (popupActionBar || backCount > 0 || forwardCount > 0) PopupControlTotalHeightDp else 0.0) +
+    (if (popupActionBar || backCount > 0 || forwardCount > 0 || translateVisible) PopupControlTotalHeightDp else 0.0) +
         (if (hasSasayakiCue) PopupControlTotalHeightDp else 0.0)
 
 private const val PopupControlTotalHeightDp = 37.0

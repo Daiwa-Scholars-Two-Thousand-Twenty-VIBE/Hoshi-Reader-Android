@@ -123,6 +123,8 @@ import moe.antimony.hoshi.features.sasayaki.rememberSasayakiTranscriptionState
 import moe.antimony.hoshi.features.sasayaki.SasayakiMatchDependencies
 import moe.antimony.hoshi.features.sasayaki.sasayakiDefaultSheetTab
 import moe.antimony.hoshi.features.sasayaki.sasayakiImageHoldMillis
+import moe.antimony.hoshi.features.translation.SentenceTranslationSheet
+import moe.antimony.hoshi.features.translation.TranslationViewModel
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 
@@ -213,6 +215,13 @@ fun ReaderWebView(
     }
     var sasayakiPlayer by remember { mutableStateOf<SasayakiPlayer?>(null) }
     val ttsViewModel: TtsViewModel = hiltViewModel()
+    val translationViewModel: TranslationViewModel = hiltViewModel()
+    val translationSettings by translationViewModel.settings.collectAsStateWithLifecycle()
+    val translationSheetState by translationViewModel.sheetState.collectAsStateWithLifecycle()
+    val translationEnabled = translationSettings.enabled
+    DisposableEffect(book) {
+        onDispose { translationViewModel.dismissTranslation() }
+    }
     val ttsLifetime: ReaderTtsLifetime = hiltViewModel()
     val ttsState by ttsViewModel.playback.state.collectAsStateWithLifecycle()
     val ttsPreferences by ttsViewModel.preferences.collectAsStateWithLifecycle()
@@ -1199,6 +1208,16 @@ fun ReaderWebView(
                     sasayakiPlayer?.playCue(cue, stop = false)
                     closeLookupPopupsAndSelection()
                 }
+            }
+            is ReaderLookupPopupBridgeMessage.TranslateSentence -> {
+                val popup = popupById(message.popupId) ?: return
+                val chapter = popup.readerChapterIndex ?: readerPosition.displayedPosition.index
+                translationViewModel.openTranslationForReader(
+                    book = book,
+                    chapterIndex = chapter,
+                    selection = popup.state.selection,
+                    sourceLanguageId = contentLanguageProfile.dictionaryLanguageId,
+                )
             }
         }
     }
@@ -2219,6 +2238,7 @@ fun ReaderWebView(
                     sasayakiWasPausedByLookup,
                     sasayakiPlayer?.isPlaying == true,
                     ttsAvailable, ttsState.playing, ttsState.canStart, ttsLookupPause.resumeAction,
+                    translationEnabled,
                     readerPopupIframeUrl,
                     rootSelectionHighlight,
                 ) {
@@ -2231,6 +2251,7 @@ fun ReaderWebView(
                         ttsAvailable = ttsAvailable && ttsState.canStart,
                         ttsIsPlaying = ttsState.playing,
                         ttsWasPaused = ttsLookupPause.pending,
+                        translateAvailable = translationEnabled,
                         iframeUrl = readerPopupIframeUrl,
                         rootSelectionHighlight = rootSelectionHighlight,
                     )
@@ -2566,6 +2587,19 @@ fun ReaderWebView(
         }
         if (showTts && ttsAvailable) {
             TtsSheet(ttsViewModel, ttsBookId, onStart = { ttsAtReadingPosition(true) }, onDismiss = { showTts = false })
+        }
+        if (translationSheetState.request != null) {
+            SentenceTranslationSheet(
+                uiState = translationSheetState,
+                settings = translationSettings,
+                onRequestLlm = translationViewModel::requestLlmTranslation,
+                onDownloadOfflineModel = {
+                    val sourceLang = translationSheetState.request?.sourceLanguageId ?: contentLanguageProfile.dictionaryLanguageId
+                    translationViewModel.downloadOfflineModelForActiveRequest(sourceLang)
+                },
+                onToggleContext = translationViewModel::toggleContextVisible,
+                onDismiss = translationViewModel::dismissTranslation,
+            )
         }
         ttsSelection?.takeIf { ttsEnabled }?.let { selection ->
             val draft = remember(selection) {

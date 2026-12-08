@@ -164,6 +164,7 @@ android {
 
 dependencies {
     implementation(libs.google.play.services.auth)
+    implementation(libs.mlkit.translate)
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.androidx.browser)
     implementation(libs.jsoup)

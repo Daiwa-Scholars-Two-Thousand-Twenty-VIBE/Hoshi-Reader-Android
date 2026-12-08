@@ -101,13 +101,21 @@
     function renderControls(shell, payload, iframe) {
         shell.querySelectorAll('.hoshi-reader-popup-bar').forEach(node => node.remove());
         if (payload.actionBarVisible) {
+            const actionButtons = [
+                button('arrow_back', payload.backCount > 0, () => navigateBack(payload.id), 'Back'),
+                button('arrow_forward', payload.forwardCount > 0, () => navigateForward(payload.id), 'Forward'),
+                spacer(),
+            ];
+            if (payload.translateVisible) {
+                actionButtons.push(
+                    button('translate', true, () => postNative({ name: 'translateSentence', popupId: payload.id }), 'Translate sentence'),
+                );
+            }
+            actionButtons.push(
+                button('close', true, () => postNative({ name: 'swipeDismiss', popupId: payload.id }), 'Close'),
+            );
             shell.insertBefore(
-                buildBar('hoshi-reader-popup-bar hoshi-reader-popup-action-bar', [
-                    button('arrow_back', payload.backCount > 0, () => navigateBack(payload.id), 'Back'),
-                    button('arrow_forward', payload.forwardCount > 0, () => navigateForward(payload.id), 'Forward'),
-                    spacer(),
-                    button('close', true, () => postNative({ name: 'swipeDismiss', popupId: payload.id }), 'Close')
-                ]),
+                buildBar('hoshi-reader-popup-bar hoshi-reader-popup-action-bar', actionButtons),
                 iframe,
             );
         }

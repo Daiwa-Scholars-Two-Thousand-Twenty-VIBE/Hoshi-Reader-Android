@@ -27,6 +27,7 @@ internal fun readerLookupPopupFramePayloads(
     ttsAvailable: Boolean = false,
     ttsWasPaused: Boolean = false,
     ttsIsPlaying: Boolean = false,
+    translateAvailable: Boolean = false,
 ): List<ReaderLookupPopupFramePayload> =
     popups.mapIndexed { index, popup ->
         val history = histories[popup.id] ?: ReaderPopupHistoryCounts()
@@ -39,6 +40,7 @@ internal fun readerLookupPopupFramePayloads(
             ttsAvailable = ttsAvailable,
             ttsWasPaused = ttsWasPaused,
             ttsIsPlaying = ttsIsPlaying,
+            translateAvailable = translateAvailable,
             sasayakiWasPaused = sasayakiWasPaused,
             sasayakiIsPlaying = sasayakiIsPlaying,
             iframeUrl = iframeUrl,
