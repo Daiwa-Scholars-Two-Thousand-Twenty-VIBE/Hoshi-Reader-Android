@@ -23,6 +23,8 @@ permissions:
 jobs:
   resolve-release:
     name: Resolve release metadata
+    # Upstream Hoshi's release pipeline. Shiori releases use shiori-release.yml.
+    if: github.repository == 'HuangAntimony/Hoshi-Reader-Android'
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.release_tag.outputs.tag }}

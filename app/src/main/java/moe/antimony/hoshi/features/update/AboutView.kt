@@ -45,7 +45,7 @@ import moe.antimony.hoshi.features.storage.StorageCleanupReport
 import java.io.File
 import java.util.Locale
 
-private const val GitHubRepositoryUrl = "https://github.com/HuangAntimony/Hoshi-Reader-Android"
+private const val GitHubRepositoryUrl = "https://github.com/Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android"
 
 @Composable
 fun AboutScreen(
@@ -254,8 +254,7 @@ fun AboutScreen(
                             }
                         })
                     }
-                    GroupDivider()
-                    PreviewUpdateControls(previewModel)
+                    // Shiori publishes no rolling previews; the upstream preview channel would offer Hoshi builds.
                 }
             }
             item {

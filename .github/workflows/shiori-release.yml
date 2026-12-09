@@ -1,0 +1,202 @@
+---
+name: Shiori release
+
+# Push a tag like v1.5.0-shiori.3 (upstream Hoshi version + Shiori build number).
+# Builds a release APK signed with the permanent Shiori key and publishes it as the
+# latest GitHub Release, which is what the in-app updater checks.
+
+"on":
+  push:
+    tags:
+      - "v*-shiori.*"
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: "Existing vX.Y.Z-shiori.N tag to (re)build"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shiori-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and publish signed Shiori APK
+    if: github.repository == 'Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    env:
+      BUILD_TOOLS_VERSION: "37.0.0"
+      CMAKE_VERSION: "3.31.6"
+      NDK_VERSION: "29.0.14206865"
+      ABI: arm64-v8a
+      # SHA-256 of the Shiori signing certificate. A release signed with any other key
+      # could not update existing installs, so the build fails instead.
+      SHIORI_CERT_SHA256: a1693db3e554eabbdc3b8e855e857cef9f583f5f9de0e50e6a4f9f0e5f020639
+    steps:
+      - name: Resolve tag
+        id: tag
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag_name }}
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then tag="$INPUT_TAG"; else tag="$GITHUB_REF_NAME"; fi
+          if [[ ! "$tag" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)-shiori\.([0-9]+)$ ]]; then
+            echo "Tag must look like v1.5.0-shiori.3. Got: $tag" >&2
+            exit 1
+          fi
+          major="${BASH_REMATCH[1]}"; minor="${BASH_REMATCH[2]}"; patch="${BASH_REMATCH[3]}"; build="${BASH_REMATCH[4]}"
+          (( build >= 1 && build <= 99 && minor <= 99 && patch <= 99 ))
+          {
+            echo "tag=$tag"
+            echo "version_name=${tag#v}"
+            # upstream code (major*10000 + minor*100 + patch) * 100 + Shiori build number
+            echo "version_code=$(( (major * 10000 + minor * 100 + patch) * 100 + build ))"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Checkout tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.tag.outputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Initialize required submodules
+        shell: bash
+        run: |
+          set -euo pipefail
+          git submodule update --init --recursive third_party/hoshidicts-kotlin-bridge
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager \
+            "platforms;android-37.1" \
+            "build-tools;${BUILD_TOOLS_VERSION}" \
+            "cmake;${CMAKE_VERSION}" \
+            "ndk;${NDK_VERSION}"
+          echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/${NDK_VERSION}" >> "${GITHUB_ENV}"
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+
+      - name: Restore Cargo cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src/main/rust/hoshiepub
+
+      - name: Install cargo-ndk
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v cargo-ndk >/dev/null 2>&1; then
+            cargo install cargo-ndk --locked
+          fi
+
+      - name: Restore Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Decode signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ -n "$KEYSTORE_BASE64" ]] || { echo "ANDROID_KEYSTORE_BASE64 secret is missing." >&2; exit 1; }
+          keystore="${RUNNER_TEMP}/shiori-release.p12"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          echo "ANDROID_KEYSTORE_FILE=$keystore" >> "$GITHUB_ENV"
+
+      - name: Build signed release APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          VERSION_NAME: ${{ steps.tag.outputs.version_name }}
+          VERSION_CODE: ${{ steps.tag.outputs.version_code }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace \
+            "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+            assembleRelease \
+            "-PreleaseAbi=${ABI}" \
+            "-PreleaseVersionName=${VERSION_NAME}" \
+            "-PreleaseVersionCode=${VERSION_CODE}" \
+            "-PbuildCommitSha=$(git rev-parse HEAD)"
+
+      - name: Check APK identity and signature
+        env:
+          VERSION_NAME: ${{ steps.tag.outputs.version_name }}
+          VERSION_CODE: ${{ steps.tag.outputs.version_code }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/release/app-release.apk
+          python3 - <<'PYCODE'
+          import json, os
+          from pathlib import Path
+          meta = json.loads(Path("app/build/outputs/apk/release/output-metadata.json").read_text())
+          assert meta["applicationId"] == "moe.antimony.hoshi.shiori", meta
+          element, = meta["elements"]
+          assert element["versionName"] == os.environ["VERSION_NAME"], element
+          assert element["versionCode"] == int(os.environ["VERSION_CODE"]), element
+          PYCODE
+          certs="$("${ANDROID_HOME}/build-tools/${BUILD_TOOLS_VERSION}/apksigner" verify --print-certs "$apk")"
+          echo "$certs"
+          grep -qi "certificate SHA-256 digest: ${SHIORI_CERT_SHA256}" <<<"$certs" || {
+            echo "APK is not signed with the Shiori key." >&2
+            exit 1
+          }
+          mkdir -p release-assets
+          cp "$apk" "release-assets/Shiori-v${VERSION_NAME}-${ABI}.apk"
+
+      - name: Remove signing key
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/shiori-release.p12"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          previous="$(git tag --list 'v*-shiori.*' --sort=-v:refname | grep -vx "$TAG" | head -n1 || true)"
+          {
+            echo "Shiori ${TAG}, built on upstream Hoshi Reader $(sed -E 's/^v([0-9.]+)-shiori.*/v\1/' <<<"$TAG")."
+            echo
+            echo "**Install:** download \`Shiori-${TAG}-${ABI}.apk\` below and open it. Shiori checks for new releases itself (Settings → About → Check for updates)."
+            echo
+            if [[ -n "$previous" ]]; then
+              echo "### Changes since ${previous}"
+              git log --no-merges --format='- %s' "${previous}..${TAG}"
+            fi
+          } > release_notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes-file release_notes.md --latest
+          else
+            gh release create "$TAG" --title "Shiori ${TAG}" --notes-file release_notes.md --latest --verify-tag
+          fi
+          gh release upload "$TAG" release-assets/*.apk LICENSE --clobber

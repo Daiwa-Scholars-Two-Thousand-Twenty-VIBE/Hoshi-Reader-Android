@@ -105,7 +105,7 @@ class ProcessExitDiagnosticsTest {
         assertTrue(text.contains("Package: moe.antimony.hoshi.debug"))
         assertTrue(text.contains("Version: 0.1.5 (105)"))
         assertTrue(text.contains("0123456789abcdef0123456789abcdef01234567"))
-        assertTrue(text.contains("https://github.com/HuangAntimony/Hoshi-Reader-Android/tree/0123456789abcdef0123456789abcdef01234567"))
+        assertTrue(text.contains("https://github.com/Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android/tree/0123456789abcdef0123456789abcdef01234567"))
         assertTrue(text.contains("Android SDK: 35"))
         assertTrue(text.contains("WebView: com.google.android.webview 125.0.6422.165"))
         assertTrue(text.contains("Crash 1"))

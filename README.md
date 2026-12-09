@@ -72,6 +72,7 @@
 
 1. **Install the APK:** Grab the latest `Shiori-*.apk` from **[GitHub Releases](https://github.com/Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android/releases/latest)** directly on your Boox or Android device and tap to install.
    - Installs side-by-side as **Shiori** (`moe.antimony.hoshi.shiori`), so it won't overwrite an existing Hoshi Reader install.
+   - **Had `v1.5.0-shiori.1` or `.2`?** Those test builds were signed with a throwaway key, so Android refuses to update them ("conflicts with an existing package"). Back up first (**Settings → Advanced → Backup → Books** and **Dictionaries**), uninstall, install the new APK, then restore. This is a one-time step: every release from `v1.5.0-shiori.3` on is signed with the same permanent key and updates in place.
 2. **Add a Yomitan Dictionary:** Open **Settings → Dictionaries** and import or download a Japanese dictionary (e.g., JMdict, Jitendex, pitch accent, frequency).
 3. **Set Up Translation & Vision OCR:** Go to **Settings → Advanced → Sentence Translation**:
    - Tap **Download offline model (~30 MB)** for instant, completely offline Japanese → English translations.
@@ -79,6 +80,15 @@
 4. **Import Books & Manga:**
    - **EPUB light novels:** Tap **`+`** on Bookshelf → **Import Files** or **Import Folder**.
    - **Manga & PDFs (`.cbz`, `.pdf`, or folders of `.jpg`/`.png`/`.webp`):** Tap **`+`** on Bookshelf → **Open Manga & PDFs**, then tap the **folder icon** (for a volume of loose JPGs or a whole series folder) or **`+`** (for `.cbz`, `.pdf`, or multi-selected images).
+
+---
+
+## Updates
+
+- **In the app:** Shiori checks this repo's GitHub Releases once a day (toggle: **Settings → Behavior → Automatically Check for Updates**). When a new version is out it offers to download it; tap **Install** and Android updates Shiori in place, keeping your books, dictionaries and keys. You can also check by hand in **Settings → About**.
+- **Upstream Hoshi Reader:** Shiori is a fork, so upstream releases do not arrive by themselves. A daily GitHub Action watches upstream and opens an issue here when a new Hoshi version is out, saying whether it merges cleanly. After it is merged, a `vX.Y.Z-shiori.N` tag publishes a new signed Shiori release.
+- **Versions:** `1.5.0-shiori.3` means upstream Hoshi `1.5.0` plus Shiori build 3.
+- **CI test builds** (the `shiori-apk` artifact on each Actions run) install separately as **Shiori Debug**, so they never block a real release.
 
 ---
 

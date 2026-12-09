@@ -225,7 +225,7 @@ class GitHubReleaseUpdateRepositoryTest {
             """
             {
               "tag_name": "v0.3.5",
-              "html_url": "https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/tag/v0.3.5",
+              "html_url": "https://github.com/Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android/releases/tag/v0.3.5",
               "assets": [
                 {
                   "name": "Hoshi-Reader-v0.3.5.apk",
@@ -254,14 +254,14 @@ class GitHubReleaseUpdateRepositoryTest {
     fun fallsBackToMirroredLatestReleaseAndPrefersMirroredDownloads() = runBlocking {
         val client = FakeGitHubHttpClient(
             responses = mapOf(
-                "https://ghproxy.vip/https://api.github.com/repos/HuangAntimony/Hoshi-Reader-Android/releases/latest" to """
+                "https://ghproxy.vip/https://api.github.com/repos/Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android/releases/latest" to """
                     {
                       "tag_name": "v0.3.5",
-                      "html_url": "https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/tag/v0.3.5",
+                      "html_url": "https://github.com/Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android/releases/tag/v0.3.5",
                       "assets": [
                         {
                           "name": "Hoshi-Reader-v0.3.5.apk",
-                          "browser_download_url": "https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk"
+                          "browser_download_url": "https://github.com/Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk"
                         }
                       ]
                     }
@@ -278,15 +278,15 @@ class GitHubReleaseUpdateRepositoryTest {
         assertEquals(
             listOf(
                 GitHubReleaseUpdateRepository.LatestReleaseUrl,
-                "https://ghproxy.vip/https://api.github.com/repos/HuangAntimony/Hoshi-Reader-Android/releases/latest",
+                "https://ghproxy.vip/https://api.github.com/repos/Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android/releases/latest",
             ),
             client.requestedUrls.take(2),
         )
         assertEquals(
-            "https://gh-proxy.com/https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk",
+            "https://gh-proxy.com/https://github.com/Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk",
             update.downloadUrl,
         )
-        assertTrue(update.fallbackDownloadUrls.contains("https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk"))
+        assertTrue(update.fallbackDownloadUrls.contains("https://github.com/Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk"))
     }
 
     @Test
@@ -296,11 +296,11 @@ class GitHubReleaseUpdateRepositoryTest {
                 GitHubReleaseUpdateRepository.LatestReleaseUrl to """
                     {
                       "tag_name": "v0.3.5",
-                      "html_url": "https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/tag/v0.3.5",
+                      "html_url": "https://github.com/Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android/releases/tag/v0.3.5",
                       "assets": [
                         {
                           "name": "Hoshi-Reader-v0.3.5.apk",
-                          "browser_download_url": "https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk"
+                          "browser_download_url": "https://github.com/Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk"
                         }
                       ]
                     }
@@ -313,10 +313,10 @@ class GitHubReleaseUpdateRepositoryTest {
 
         requireNotNull(update)
         assertEquals(
-            "https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk",
+            "https://github.com/Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk",
             update.downloadUrl,
         )
-        assertTrue(update.fallbackDownloadUrls.contains("https://gh-proxy.com/https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk"))
+        assertTrue(update.fallbackDownloadUrls.contains("https://gh-proxy.com/https://github.com/Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk"))
     }
 
     @Test
@@ -325,21 +325,21 @@ class GitHubReleaseUpdateRepositoryTest {
             versionName = "0.3.5",
             releaseUrl = "https://example.com/releases/tag/v0.3.5",
             assetName = "Hoshi-Reader-v0.3.5.apk",
-            downloadUrl = "https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk",
+            downloadUrl = "https://github.com/Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk",
             fallbackDownloadUrls = listOf(
-                "https://gh-proxy.com/https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk",
-                "https://gh.llkk.cc/https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk",
+                "https://gh-proxy.com/https://github.com/Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk",
+                "https://gh.llkk.cc/https://github.com/Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk",
             ),
             sha256 = null,
         )
 
         assertEquals(update.downloadUrl, update.downloadUrlAfterFailed(null))
         assertEquals(
-            "https://gh-proxy.com/https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk",
+            "https://gh-proxy.com/https://github.com/Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk",
             update.downloadUrlAfterFailed(update.downloadUrl),
         )
         assertEquals(
-            "https://gh.llkk.cc/https://github.com/HuangAntimony/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk",
+            "https://gh.llkk.cc/https://github.com/Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android/releases/download/v0.3.5/Hoshi-Reader-v0.3.5.apk",
             update.downloadUrlAfterFailed(update.fallbackDownloadUrls.first()),
         )
     }
@@ -449,6 +449,49 @@ class GitHubReleaseUpdateRepositoryTest {
         assertTrue(AppVersion.parse("v0.10.0")!! > AppVersion.parse("0.9.9")!!)
         assertTrue(AppVersion.parse("0.3.4")!! == AppVersion.parse("v0.3.4")!!)
         assertTrue(AppVersion.parse("0.3.4")!! < AppVersion.parse("0.3.5")!!)
+    }
+
+    @Test
+    fun ordersShioriBuildsAfterTheirUpstreamBaseAndBeforeTheNextUpstreamVersion() {
+        val base = AppVersion.parse("1.5.0")!!
+        val shiori2 = AppVersion.parse("v1.5.0-shiori.2")!!
+        val shiori10 = AppVersion.parse("1.5.0-shiori.10")!!
+        assertTrue(shiori2 > base)
+        assertTrue(shiori10 > shiori2)
+        assertTrue(AppVersion.parse("1.6.0-shiori.1")!! > shiori10)
+        assertEquals("1.5.0-shiori.2", shiori2.toString())
+        assertEquals("1.5.0", base.toString())
+        assertEquals(null, AppVersion.parse("v1.5.0-preview.1"))
+    }
+
+    @Test
+    fun selectsShioriAbiAssetForShioriRelease() {
+        val release = GitHubRelease(
+            tagName = "v1.5.0-shiori.3",
+            htmlUrl = "https://example.com/releases/tag/v1.5.0-shiori.3",
+            assets = listOf(
+                GitHubReleaseAsset(
+                    name = "Shiori-v1.5.0-shiori.3-arm64-v8a.apk",
+                    browserDownloadUrl = "https://example.com/Shiori-v1.5.0-shiori.3-arm64-v8a.apk",
+                    digest = null,
+                ),
+                GitHubReleaseAsset(
+                    name = "LICENSE",
+                    browserDownloadUrl = "https://example.com/LICENSE",
+                    digest = null,
+                ),
+            ),
+        )
+
+        val update = release.availableUpdateOrNull(
+            currentVersionName = "1.5.0-shiori.2",
+            supportedAbis = listOf("arm64-v8a"),
+        )
+
+        requireNotNull(update)
+        assertEquals("1.5.0-shiori.3", update.versionName)
+        assertEquals("Shiori-v1.5.0-shiori.3-arm64-v8a.apk", update.assetName)
+        assertEquals(null, release.availableUpdateOrNull(currentVersionName = "1.5.0-shiori.3"))
     }
 
     private fun splitAbiRelease(): GitHubRelease =

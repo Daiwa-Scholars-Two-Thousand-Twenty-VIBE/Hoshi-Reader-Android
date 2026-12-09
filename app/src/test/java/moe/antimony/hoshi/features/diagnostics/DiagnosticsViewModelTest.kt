@@ -42,7 +42,7 @@ class DiagnosticsViewModelTest {
             var openedUrl: String? = null
             model.openBuildCommit { openedUrl = it }
             assertEquals(
-                "https://github.com/HuangAntimony/Hoshi-Reader-Android/tree/0123456789abcdef0123456789abcdef01234567",
+                "https://github.com/Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android/tree/0123456789abcdef0123456789abcdef01234567",
                 openedUrl,
             )
             val failure = IllegalStateException("No browser handles HTTPS", IOException("Profile policy blocks browser"))

@@ -114,16 +114,19 @@ android {
                 .ifEmpty { "moe.antimony.hoshi.$name.oauth" }
         }
         debug {
-            applicationIdSuffix = ".shiori"
-            manifestPlaceholders["appLabel"] = "Shiori"
+            // CI debug APKs are signed with a throwaway key, so they get their own package and
+            // can never block installing a signed Shiori release (moe.antimony.hoshi.shiori).
+            applicationIdSuffix = ".shiori.debug"
+            manifestPlaceholders["appLabel"] = "Shiori Debug"
             ndk {
                 abiFilters += listOf("arm64-v8a", "x86_64")
             }
         }
         release {
             applicationIdSuffix = ".shiori"
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // Shiori ships unminified so release behaves exactly like the debug builds we test.
+            isMinifyEnabled = false
+            isShrinkResources = false
             manifestPlaceholders["appLabel"] = "Shiori"
             ndk {
                 abiFilters += listOf(releaseAbi)

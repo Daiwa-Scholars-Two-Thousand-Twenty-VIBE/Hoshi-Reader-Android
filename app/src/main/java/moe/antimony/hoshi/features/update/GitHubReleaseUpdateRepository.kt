@@ -15,14 +15,17 @@ internal data class AppVersion(
     private val major: Int,
     private val minor: Int,
     private val patch: Int,
+    /** Shiori build number on top of the upstream Hoshi version: `1.5.0-shiori.3` -> 3. */
+    private val shiori: Int = 0,
 ) : Comparable<AppVersion> {
     override fun compareTo(other: AppVersion): Int =
-        compareValuesBy(this, other, AppVersion::major, AppVersion::minor, AppVersion::patch)
+        compareValuesBy(this, other, AppVersion::major, AppVersion::minor, AppVersion::patch, AppVersion::shiori)
 
-    override fun toString(): String = "$major.$minor.$patch"
+    override fun toString(): String =
+        if (shiori > 0) "$major.$minor.$patch-shiori.$shiori" else "$major.$minor.$patch"
 
     companion object {
-        private val VersionRegex = Regex("""^v?(\d+)\.(\d+)\.(\d+)$""")
+        private val VersionRegex = Regex("""^v?(\d+)\.(\d+)\.(\d+)(?:-shiori\.(\d+))?$""")
 
         fun parse(raw: String): AppVersion? {
             val match = VersionRegex.matchEntire(raw.trim()) ?: return null
@@ -30,10 +33,14 @@ internal data class AppVersion(
                 major = match.groupValues[1].toInt(),
                 minor = match.groupValues[2].toInt(),
                 patch = match.groupValues[3].toInt(),
+                shiori = match.groupValues[4].toIntOrNull() ?: 0,
             )
         }
     }
 }
+
+/** Release APK names: Shiori's own, then upstream Hoshi's (kept so old test fixtures and assets still match). */
+internal val ReleaseApkPrefixes = listOf("Shiori-v", "Hoshi-Reader-v")
 
 internal data class GitHubRelease(
     val tagName: String,
@@ -81,9 +88,9 @@ internal fun GitHubRelease.availableUpdateOrNull(
 
     val normalizedVersion = releaseVersion.toString()
     val apkAssets = assets.filter { it.name.endsWith(".apk", ignoreCase = true) }
-    val expectedName = "Hoshi-Reader-v$normalizedVersion.apk"
+    val expectedNames = ReleaseApkPrefixes.map { "$it$normalizedVersion.apk" }
     val selectedAsset = apkAssets.selectCompatibleAbiAsset(normalizedVersion, supportedAbis)
-        ?: apkAssets.firstOrNull { it.name == expectedName }
+        ?: apkAssets.firstOrNull { it.name in expectedNames }
         ?: apkAssets.singleOrNull()
         ?: return null
     return AvailableUpdate(
@@ -100,11 +107,12 @@ private fun List<GitHubReleaseAsset>.selectCompatibleAbiAsset(
     normalizedVersion: String,
     supportedAbis: List<String>,
 ): GitHubReleaseAsset? {
-    val expectedPrefix = "Hoshi-Reader-v$normalizedVersion-"
     val expectedSuffix = ".apk"
     val assetsByAbi = mapNotNull { asset ->
+        val expectedPrefix = ReleaseApkPrefixes.map { "$it$normalizedVersion-" }
+            .firstOrNull { asset.name.startsWith(it) } ?: return@mapNotNull null
         val abi = asset.name
-            .takeIf { it.startsWith(expectedPrefix) && it.endsWith(expectedSuffix) }
+            .takeIf { it.endsWith(expectedSuffix) }
             ?.removePrefix(expectedPrefix)
             ?.removeSuffix(expectedSuffix)
             ?: return@mapNotNull null
@@ -188,7 +196,7 @@ internal class GitHubReleaseUpdateRepository private constructor(
 
     companion object {
         const val LatestReleaseUrl =
-            "https://api.github.com/repos/HuangAntimony/Hoshi-Reader-Android/releases/latest"
+            "https://api.github.com/repos/Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android/releases/latest"
     }
 }
 
@@ -305,7 +313,7 @@ internal fun <T> readGitHubApi(
     client: GitHubHttpClient,
     parse: (String, Boolean) -> T,
 ): T {
-    val headers = mapOf("Accept" to "application/vnd.github+json", "User-Agent" to "Hoshi-Reader-Android")
+    val headers = mapOf("Accept" to "application/vnd.github+json", "User-Agent" to "Shiori-Android")
     val failures = mutableListOf<Pair<String, Throwable>>()
     (listOf(url) + mirrorPrefixes.map { it + url }).distinct().forEachIndexed { index, candidate ->
         try {

@@ -1,0 +1,72 @@
+---
+name: Upstream Hoshi watch
+
+# Shiori is a fork: upstream Hoshi Reader releases do not reach it on their own.
+# Once a day this checks for a new upstream release, test-merges it, and opens an
+# issue saying whether it merges cleanly, so someone can merge it and cut a Shiori release.
+
+"on":
+  schedule:
+    - cron: "17 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  watch:
+    if: github.repository == 'Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check upstream release and open an issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM: HuangAntimony/Hoshi-Reader-Android
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$(gh api "repos/${UPSTREAM}/releases/latest" --jq .tag_name)"
+          git remote add upstream "https://github.com/${UPSTREAM}.git"
+          git fetch --quiet --no-tags upstream "refs/tags/${tag}:refs/tags/upstream-${tag}" main:refs/remotes/upstream/main
+
+          if git merge-base --is-ancestor "upstream-${tag}" HEAD; then
+            echo "Shiori already contains upstream ${tag}."
+            exit 0
+          fi
+
+          title="Upstream Hoshi Reader ${tag} is out"
+          existing="$(gh issue list --state all --search "\"${title}\" in:title" --json title --jq ".[] | select(.title == \"${title}\") | .title" | head -n1)"
+          if [[ -n "$existing" ]]; then
+            echo "Issue already exists for ${tag}."
+            exit 0
+          fi
+
+          git config user.name "shiori-bot"
+          git config user.email "shiori-bot@users.noreply.github.com"
+          if git merge --no-commit --no-ff "upstream-${tag}" >/dev/null 2>&1; then
+            merge_result="It **merges cleanly** into Shiori \`main\`."
+          else
+            conflicts="$(git diff --name-only --diff-filter=U | sed 's/^/- `/; s/$/`/')"
+            merge_result=$'It **conflicts** with Shiori changes in these files:\n'"${conflicts}"
+          fi
+          git merge --abort >/dev/null 2>&1 || true
+          behind="$(git rev-list --count "HEAD..upstream-${tag}")"
+
+          {
+            echo "Upstream released [${tag}](https://github.com/${UPSTREAM}/releases/tag/${tag}) (${behind} commits Shiori does not have yet)."
+            echo
+            echo "${merge_result}"
+            echo
+            echo "To ship it:"
+            echo '1. `git fetch upstream --tags && git merge '"${tag}"'` on `main`, fix any conflicts, push, and wait for Android CI.'
+            echo "2. Tag \`${tag}-shiori.1\` (or the next number) and push the tag. The **Shiori release** workflow builds the signed APK."
+            echo "3. Shiori installs see the update in Settings → About and update in place."
+          } > body.md
+          gh issue create --title "$title" --body-file body.md
