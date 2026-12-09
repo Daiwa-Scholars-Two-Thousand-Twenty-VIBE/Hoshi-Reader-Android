@@ -215,7 +215,7 @@ class GitHubReleaseUpdateRepositoryTest {
             assertEquals("v1.4.0", repository.latestRelease().tagName)
             val request = server.takeRequest()
             assertEquals("application/vnd.github+json", request.getHeader("Accept"))
-            assertEquals("Hoshi-Reader-Android", request.getHeader("User-Agent"))
+            assertEquals("Shiori-Android", request.getHeader("User-Agent"))
         }
     }
 
