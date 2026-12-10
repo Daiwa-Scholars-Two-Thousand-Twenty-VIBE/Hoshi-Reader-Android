@@ -84,7 +84,7 @@ Ask the maintainer before writing code. A "no" just means it stays in Shiori.
 ## Release channels
 
 - **Stable** (`vX.Y.Z-shiori.N`): for Daiwa friends. Only after CI and the smoke test pass.
-- **Preview** (every green `main` build): for you, through the preview channel Hoshi already has (we hid it; point it at Shiori instead).
+- **Preview** (every green `main` build): for you, through the preview channel Hoshi already has, pointed at Shiori (`shiori-preview.yml`, Settings → About → Get latest preview).
 
 ## What I would not do
 

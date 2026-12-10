@@ -17,7 +17,7 @@ git diff --stat upstream/main -- . ':!docs' ':!**/features/translation' ':!**/fe
 | --- | --- |
 | `app/src/main/java/moe/antimony/hoshi/features/translation/` | Sentence translation (ML Kit offline, Claude / OpenRouter / custom AI) |
 | `app/src/main/java/moe/antimony/hoshi/features/comic/` | CBZ / image folder / PDF reader, Mokuro, OCR |
-| `app/src/main/java/moe/antimony/hoshi/shiori/` | Shiori Hilt bindings and other glue |
+| `app/src/main/java/moe/antimony/hoshi/shiori/` | Shiori Hilt bindings, preview APK names, other glue |
 | `app/src/main/res/values*/strings_shiori.xml` | All Shiori UI text (English + Simplified Chinese) |
 | `app/shiori.gradle` | Package name, app label, R8 settings, `shioriMinified` build type (minified, debug-signed, for the smoke test), test build type, extra dependencies |
 | `app/shiori-proguard-rules.pro`, `app/shiori-minified-test-rules.pro`, `app/shiori-test-proguard-rules.pro` | R8 rules: Shiori's own (release), test-runner keeps (`shioriMinified` only), the test APK's |
@@ -25,6 +25,8 @@ git diff --stat upstream/main -- . ':!docs' ':!**/features/translation' ':!**/fe
 | `.github/workflows/upstream-watch.yml` | Weekly upstream merge onto `upstream-sync` + tracking issue |
 | `.github/workflows/shiori-smoke.yml`, `tools/shiori-smoke-run.sh` | Emulator smoke test (debug on every push to `main`; minified before releases) |
 | `app/src/androidTest/java/moe/antimony/hoshi/shiori/` | The smoke test itself (UI Automator, no network) |
+| `.github/workflows/shiori-preview.yml`, `tools/shiori-publish-preview.py` | Signed rolling preview prerelease after each green push to `main` |
+| `tools/shiori_version.py`, `tools/tests/test_shiori_*.py` | Release and preview versionName/versionCode, and their tests |
 | `docs/SHIORI_*.md`, `docs/images/shiori/` | Shiori docs and images |
 
 ## Hooks in upstream files
@@ -47,10 +49,11 @@ Resolve conflicts by taking upstream's version and re-adding the Shiori hook.
 | `features/dictionary/LookupPopupStack.kt`, `DictionarySearchView.kt`, `ProcessTextLookupActivity.kt` | Pass-through of the translate flag |
 | `assets/hoshi-web/popup/reader-popup-host.js` (+ `icons/translate.svg`) | Translate button in the popup action bar |
 | `features/update/GitHubReleaseUpdateRepository.kt` | Shiori repo URL, `-shiori.N` versions, `Shiori-v*.apk` assets |
-| `features/update/GitHubPreviewRepository.kt`, `AboutView.kt`, `BuildCommit.kt` | Shiori repo URLs; upstream preview channel hidden |
+| `features/update/GitHubPreviewRepository.kt`, `AboutView.kt`, `BuildCommit.kt` | Shiori repo URLs; preview APK names come from `shiori/ShioriPreviewAssets.kt` (one line + import) |
+| `tools/publish-preview.py` | `APK_PREFIX`, `APK_ABIS`, `RELEASE_NAME` constants instead of literals, so `tools/shiori-publish-preview.py` can reuse it |
 | `.github/workflows/android-ci.yml` | Uploads the `shiori-apk` artifact; Gradle heap 6 GB + Kotlin daemon 3 GB (the 4 GB heap ran out in `:app:packageDebug`) |
 | `.github/workflows/release-apk.yml` | Gated to the upstream repo (Shiori uses `shiori-release.yml`) |
-| Tests: `AdvancedSettingsRowsTest`, `MainShellSceneDecoratorTest`, `GitHubReleaseUpdateRepositoryTest`, diagnostics tests, `reader-popup-host.test.mjs` | Match the hooks above |
+| Tests: `AdvancedSettingsRowsTest`, `MainShellSceneDecoratorTest`, `GitHubReleaseUpdateRepositoryTest`, diagnostics tests, `reader-popup-host.test.mjs` | Match the hooks above (`tools/tests/test_publish_preview.py` passes unchanged) |
 
 Keep this table current when adding a hook. A new hook in an upstream file is the last
 resort: prefer a Shiori-owned file plus a one-line call.

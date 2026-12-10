@@ -1,0 +1,270 @@
+---
+name: Shiori preview
+
+# Rolling preview channel for the owner. After Android CI passes on a push to main, this
+# runs the emulator smoke test on the minified build, builds an arm64 APK signed with the
+# permanent Shiori key, and publishes it as a prerelease in the format the app's preview
+# channel reads (Settings → About → Get latest preview):
+#
+#   tag    apk-preview-<sha7>-<run id>-<attempt>, annotated, message has the marker below
+#   body   starts with <!-- hoshi-apk-preview -->
+#   asset  Shiori-preview-<sha7>-<run id>-<attempt>-arm64-v8a.apk
+#
+# The previous preview is deleted only after the new one is fully published
+# (tools/shiori-publish-preview.py, which reuses upstream's tools/publish-preview.py).
+# versionName and versionCode are the newest stable tag's (tools/shiori_version.py), so a
+# preview installs over the current stable and the next stable installs over a preview.
+
+"on":
+  workflow_run:
+    workflows: ["Android CI"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Smoke test the minified build
+    if: >-
+      github.repository == 'Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android'
+      && github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.event == 'push'
+    uses: ./.github/workflows/shiori-smoke.yml
+    with:
+      ref: ${{ github.event.workflow_run.head_sha }}
+      build_type: shioriMinified
+
+  build:
+    name: Build signed preview APK
+    needs: smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    concurrency:
+      group: shiori-preview-build-${{ github.event.workflow_run.head_sha }}
+      cancel-in-progress: true
+    outputs:
+      commit_sha: ${{ steps.version.outputs.commit_sha }}
+      build_id: ${{ steps.version.outputs.build_id }}
+      stable_tag: ${{ steps.version.outputs.tag }}
+      built_at: ${{ steps.apk.outputs.built_at }}
+    env:
+      BUILD_TOOLS_VERSION: "37.0.0"
+      CMAKE_VERSION: "3.31.6"
+      NDK_VERSION: "29.0.14206865"
+      ABI: arm64-v8a
+      # Same pin as shiori-release.yml: a preview signed with another key could not update installs.
+      SHIORI_CERT_SHA256: a1693db3e554eabbdc3b8e855e857cef9f583f5f9de0e50e6a4f9f0e5f020639
+    steps:
+      - name: Checkout tested commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve preview version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/shiori_version.py preview >> "$GITHUB_OUTPUT"
+          {
+            echo "commit_sha=$(git rev-parse HEAD)"
+            echo "build_id=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          } >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
+      - name: Initialize required submodules
+        shell: bash
+        run: |
+          set -euo pipefail
+          git submodule update --init --recursive third_party/hoshidicts-kotlin-bridge
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager \
+            "platforms;android-37.1" \
+            "build-tools;${BUILD_TOOLS_VERSION}" \
+            "cmake;${CMAKE_VERSION}" \
+            "ndk;${NDK_VERSION}"
+          echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/${NDK_VERSION}" >> "${GITHUB_ENV}"
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+
+      - name: Restore Cargo cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src/main/rust/hoshiepub
+
+      - name: Install cargo-ndk
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v cargo-ndk >/dev/null 2>&1; then
+            cargo install cargo-ndk --locked
+          fi
+
+      - name: Restore Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Decode signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ -n "$KEYSTORE_BASE64" ]] || { echo "ANDROID_KEYSTORE_BASE64 secret is missing." >&2; exit 1; }
+          keystore="${RUNNER_TEMP}/shiori-release.p12"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          echo "ANDROID_KEYSTORE_FILE=$keystore" >> "$GITHUB_ENV"
+
+      - name: Build signed preview APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          COMMIT_SHA: ${{ steps.version.outputs.commit_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace \
+            "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8" \
+            "-Pkotlin.daemon.jvmargs=-Xmx3g" \
+            assembleRelease \
+            "-PreleaseAbi=${ABI}" \
+            "-PreleaseVersionName=${VERSION_NAME}" \
+            "-PreleaseVersionCode=${VERSION_CODE}" \
+            "-PbuildCommitSha=${COMMIT_SHA}"
+
+      - name: Check APK identity, commit and signature
+        id: apk
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          COMMIT_SHA: ${{ steps.version.outputs.commit_sha }}
+          BUILD_ID: ${{ steps.version.outputs.build_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/release/app-release.apk
+          python3 - <<'PYCODE'
+          import json, os, zipfile
+          from pathlib import Path
+          meta = json.loads(Path("app/build/outputs/apk/release/output-metadata.json").read_text())
+          assert meta["applicationId"] == "moe.antimony.hoshi.shiori", meta
+          element, = meta["elements"]
+          assert element["versionName"] == os.environ["VERSION_NAME"], element
+          assert element["versionCode"] == int(os.environ["VERSION_CODE"]), element
+          with zipfile.ZipFile("app/build/outputs/apk/release/app-release.apk") as apk:
+              names = apk.namelist()
+              abis = {name.split("/")[1] for name in names if name.startswith("lib/") and name.endswith(".so")}
+              assert abis == {os.environ["ABI"]}, abis
+              # The app's preview channel compares this SHA to tell whether a preview is installed.
+              assert any(os.environ["COMMIT_SHA"].encode() in apk.read(name)
+                         for name in names if name.endswith(".dex")), "APK is missing the commit SHA"
+          PYCODE
+          certs="$("${ANDROID_HOME}/build-tools/${BUILD_TOOLS_VERSION}/apksigner" verify --print-certs "$apk")"
+          echo "$certs"
+          grep -qi "certificate SHA-256 digest: ${SHIORI_CERT_SHA256}" <<<"$certs" || {
+            echo "APK is not signed with the Shiori key." >&2
+            exit 1
+          }
+          mkdir -p release-assets
+          cp "$apk" "release-assets/Shiori-preview-${COMMIT_SHA:0:7}-${BUILD_ID}-${ABI}.apk"
+          cp LICENSE release-assets/LICENSE
+          ls -l release-assets
+          echo "built_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: Remove signing key
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/shiori-release.p12"
+
+      - name: Upload preview APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: shiori-preview-apk
+          path: release-assets/
+          if-no-files-found: error
+          retention-days: 2
+
+      - name: Keep the R8 mapping
+        uses: actions/upload-artifact@v4
+        with:
+          name: shiori-preview-r8-mapping
+          path: app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: Publish rolling preview
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    concurrency:
+      group: shiori-preview-publish
+      cancel-in-progress: false
+    steps:
+      - name: Checkout tested commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build.outputs.commit_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: shiori-preview-apk
+          path: release-assets
+
+      - name: Write the changes since the last stable release
+        env:
+          STABLE_TAG: ${{ needs.build.outputs.stable_tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "## [Unreleased]"
+            echo
+            echo "Changes since Shiori ${STABLE_TAG}:"
+            echo
+            git log --no-merges --format='- %s' "${STABLE_TAG}..HEAD" | head -n 60
+          } > "${RUNNER_TEMP}/preview-changes.md"
+          cat "${RUNNER_TEMP}/preview-changes.md"
+
+      - name: Publish only if this commit is still main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT_SHA: ${{ needs.build.outputs.commit_sha }}
+          BUILD_ID: ${{ needs.build.outputs.build_id }}
+          BUILT_AT: ${{ needs.build.outputs.built_at }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/shiori-publish-preview.py \
+            --directory release-assets --sha "$COMMIT_SHA" \
+            --build-id "$BUILD_ID" \
+            --built-at "$BUILT_AT" \
+            --changelog "${RUNNER_TEMP}/preview-changes.md" \
+            --run-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
