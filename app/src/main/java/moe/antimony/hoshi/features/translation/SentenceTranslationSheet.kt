@@ -198,7 +198,12 @@ internal fun SentenceTranslationSheet(
                         modifier = Modifier.weight(1f),
                     )
                     val llmSuccess = uiState.llmState as? TranslationSectionState.Success
-                    if (llmSuccess != null) {
+                    if (llmSuccess != null && llmSuccess.value.streaming) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    } else if (llmSuccess != null) {
                         if (llmSuccess.value.fromCache) {
                             Text(
                                 text = stringResource(R.string.translation_cached_badge),

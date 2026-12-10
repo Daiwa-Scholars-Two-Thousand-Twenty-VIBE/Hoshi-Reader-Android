@@ -87,6 +87,8 @@ data class LlmTranslationResult(
     val notes: String? = null,
     val model: String,
     val fromCache: Boolean = false,
+    /** True while the answer is still streaming in; such results are never cached. */
+    val streaming: Boolean = false,
 )
 
 sealed interface TranslationSectionState<out T> {
@@ -122,6 +124,7 @@ enum class TranslationFailure {
     Network,
     InvalidResponse,
     ModelUnavailable,
+    Refused,
 }
 
 class TranslationException(

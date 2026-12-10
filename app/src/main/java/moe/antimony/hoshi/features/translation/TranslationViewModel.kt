@@ -69,6 +69,7 @@ class TranslationViewModel @Inject constructor(
 
     private val requestGeneration = AtomicLong(0)
     private val userRequestedLlmGeneration = AtomicLong(-1L)
+    private val llmRun = AtomicLong(0)
     private var contextJob: Job? = null
     private var offlineJob: Job? = null
     private var llmJob: Job? = null
@@ -487,6 +488,7 @@ class TranslationViewModel @Inject constructor(
         generation: Long,
         forceRefresh: Boolean,
     ) {
+        val run = llmRun.incrementAndGet()
         try {
             val cacheKey = TranslationCache.cacheKey(
                 request = request,
@@ -520,7 +522,20 @@ class TranslationViewModel @Inject constructor(
                 includeGrammarNotes = currentSettings.includeGrammarNotes,
                 includeSurroundingContext = currentSettings.includeSurroundingContext,
                 targetLanguageCode = currentSettings.targetLanguageCode,
+                onPartial = { partial ->
+                    // Partial text arrives on a network thread; drop it once this run is superseded.
+                    if (requestGeneration.get() == generation && llmRun.get() == run) {
+                        _sheetState.update { state ->
+                            if (requestGeneration.get() == generation && llmRun.get() == run) {
+                                state.copy(llmState = TranslationSectionState.Success(partial))
+                            } else {
+                                state
+                            }
+                        }
+                    }
+                },
             )
+            // Only the final, complete answer is cached; partial results never reach the cache.
             cache.put(cacheKey, result)
             _cacheCount.value = runCatching { cache.size() }.getOrDefault(_cacheCount.value)
             if (requestGeneration.get() != generation) return
