@@ -2,6 +2,10 @@
 // upstream Hoshi build file stays as close to upstream as possible and merges stay clean.
 
 android {
+    // Instrumented tests run against debug unless -PshioriTestBuildType names another build type
+    // (tools/shiori-smoke-run.sh and .github/workflows/shiori-smoke.yml use this).
+    testBuildType = findProperty("shioriTestBuildType") ?: "debug"
+
     buildTypes {
         debug {
             // CI debug APKs are signed with a throwaway key, so they get their own package and
@@ -22,4 +26,6 @@ android {
 dependencies {
     implementation "com.google.mlkit:translate:17.0.3"
     implementation "com.google.mlkit:text-recognition-japanese:16.0.1"
+    // Emulator smoke test (androidTest/.../shiori/ShioriSmokeTest.kt) drives the app as a user would.
+    androidTestImplementation "androidx.test.uiautomator:uiautomator:2.3.0"
 }
