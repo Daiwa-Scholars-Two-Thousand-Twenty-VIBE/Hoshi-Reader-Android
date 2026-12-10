@@ -73,13 +73,13 @@ Ask the maintainer before writing code. A "no" just means it stays in Shiori.
 3. **Reading stats for manga:** time and characters read (Mokuro gives character counts) count in Hoshi's statistics.
 4. **Backup covers manga:** library index, Mokuro files, page progress, and translation settings (not API keys).
 5. **Reading quality:** two-page spreads in landscape, auto-crop of white margins (bigger text on a 7-inch screen), Hoshi's tap zones and page-turn keys.
-6. **Mokuro on the Legion:** one command, `shiori-mokuro <volume>`, runs Mokuro on the Legion's GPU and drops the finished `.cbz` into `~/Inbox/` via Tailscale. No more raw volumes without bubble text.
+6. **Mokuro on the Legion:** one command, `shiori-mokuro <volume>`, runs Mokuro and packs a `.cbz` with the `.mokuro` inside. No more raw volumes without bubble text. *Done 10 Dec 2026 ([tools/shiori-mokuro](../tools/shiori-mokuro/README.md)). The Legion has no NVIDIA GPU, so it runs on CPU (about 2 s a page on simple test pages). It prints where the file is; moving it to the Boox stays manual (Taildrop or USB).*
 
 ## Phase 4: tie it to the study system (1 session)
 
-- **Hours log:** Shiori reading time (novels and manga) posts to the N2 drill's synced hours log. Hours are the main target number, and right now Boox reading is not counted.
+- **Hours log:** Shiori reading time (novels and manga) posts to the N2 drill's synced hours log. Hours are the main target number, and right now Boox reading is not counted. *Built 10 Dec 2026: Settings → Advanced → Study Sync writes `shiori-reading-log.json` into the drill's gist (per device, per day, per session so a session synced to two devices counts once); the drill shows it as its own "Shiori" column.*
 - **"Try first" translation:** translation hidden until you tap; option to explain in simple Japanese instead of English.
-- **Send to Captures:** long-press a sentence to append it to `STUDY_NOTES.md` through the existing card pipeline.
+- **Send to Captures:** long-press a sentence to append it to `STUDY_NOTES.md` through the existing card pipeline. *Built 10 Dec 2026: a button in the translation sheet and the manga text panel appends to `shiori-captures.json` in the gist; `pull_shiori_captures.py` on the Legion turns new ones into STUDY_NOTES entries.*
 
 ## Release channels
 

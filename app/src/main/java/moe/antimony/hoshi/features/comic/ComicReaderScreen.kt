@@ -95,6 +95,7 @@ import moe.antimony.hoshi.features.reader.ReaderSheetCard
 import moe.antimony.hoshi.features.reader.ReaderSheetErrorMessage
 import moe.antimony.hoshi.features.reader.ReaderSheetTheme
 import moe.antimony.hoshi.features.reader.readerSheetStyle
+import moe.antimony.hoshi.features.study.SendToCapturesButton
 import moe.antimony.hoshi.features.translation.TranslationSectionState
 import moe.antimony.hoshi.features.translation.TranslationSettings
 import moe.antimony.hoshi.ui.HoshiButton
@@ -610,6 +611,7 @@ internal fun ComicReaderScreen(
                         onRunVisionOcr = viewModel::runVisionOcrOnLastRegion,
                         onRequestAiTranslation = viewModel::requestAiTranslationForSheet,
                         onDismiss = viewModel::dismissLookupSheet,
+                        bookTitle = book?.title.orEmpty(),
                     )
                 }
             }
@@ -625,6 +627,7 @@ private fun ComicLookupSheet(
     onRunVisionOcr: () -> Unit,
     onRequestAiTranslation: (Boolean) -> Unit,
     onDismiss: () -> Unit,
+    bookTitle: String = "",
 ) {
     val context = LocalContext.current
     val sourceLabel = when (sheet.source) {
@@ -651,6 +654,13 @@ private fun ComicLookupSheet(
                 modifier = Modifier.weight(1f),
             )
             if (sheet.text.isNotBlank()) {
+                // Study sync: queue the bubble text for the Legion's study notes.
+                SendToCapturesButton(
+                    sentence = sheet.text,
+                    translation = (sheet.llmTranslation as? TranslationSectionState.Success)?.value?.takeUnless { it.streaming }?.translation
+                        ?: (sheet.offlineTranslation as? TranslationSectionState.Success)?.value,
+                    source = bookTitle,
+                )
                 IconButton(onClick = { copyComicText(context, sheet.text) }) {
                     Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.translation_copy))
                 }

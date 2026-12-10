@@ -8,7 +8,7 @@ Check the live list any time:
 
 ```sh
 git fetch upstream
-git diff --stat upstream/main -- . ':!docs' ':!**/features/translation' ':!**/features/comic' ':!**/shiori' ':!**/strings_shiori.xml'
+git diff --stat upstream/main -- . ':!docs' ':!tools/shiori-mokuro' ':!**/features/translation' ':!**/features/comic' ':!**/features/study' ':!**/shiori' ':!**/strings_shiori.xml'
 ```
 
 ## Shiori-owned (never in upstream, never conflict)
@@ -17,7 +17,9 @@ git diff --stat upstream/main -- . ':!docs' ':!**/features/translation' ':!**/fe
 | --- | --- |
 | `app/src/main/java/moe/antimony/hoshi/features/translation/` | Sentence translation (ML Kit offline, Claude / OpenRouter / custom AI) |
 | `app/src/main/java/moe/antimony/hoshi/features/comic/` | CBZ / image folder / PDF reader, Mokuro, OCR |
-| `app/src/main/java/moe/antimony/hoshi/shiori/` | Shiori Hilt bindings, preview APK names, other glue |
+| `app/src/main/java/moe/antimony/hoshi/features/study/` | Study sync: reading time and "Send to Captures" into the N2 drill's gist (`shiori-reading-log.json`, `shiori-captures.json`), its settings screen and daily WorkManager job |
+| `app/src/main/java/moe/antimony/hoshi/shiori/` | Shiori Hilt bindings, preview APK names, `KeystoreTextCipher` (Keystore AES-GCM shared by translation keys and the study-sync token), other glue |
+| `tools/shiori-mokuro/` | Legion CLI: runs Mokuro (CPU) on a manga volume and packs a `.cbz` with the `.mokuro` embedded for Shiori's comic import |
 | `app/src/main/res/values*/strings_shiori.xml` | All Shiori UI text (English + Simplified Chinese) |
 | `app/shiori.gradle` | Package name, app label, R8 settings, `shioriMinified` build type (minified, debug-signed, for the smoke test), test build type, extra dependencies |
 | `app/shiori-proguard-rules.pro`, `app/shiori-minified-test-rules.pro`, `app/shiori-test-proguard-rules.pro` | R8 rules: Shiori's own (release), test-runner keeps (`shioriMinified` only), the test APK's |
@@ -47,8 +49,8 @@ Resolve conflicts by taking upstream's version and re-adding the Shiori hook.
 | `navigation/AppShell.kt` | `openComicLibrary()`, the two comic routes, `onOpenComics` pass-through, Shiori issue URL |
 | `navigation/MainShellSceneDecorator.kt` | Comic routes count as Books tab |
 | `features/bookshelf/BookshelfView.kt`, `BookshelfHomeControls.kt` | `onOpenComics` parameter and the "Open Manga & PDFs" menu item |
-| `features/settings/AdvancedSettingsView.kt` | Sentence Translation settings row and destination |
-| `features/reader/ReaderWebView.kt` | Translation view model, `TranslateSentence` bridge message, translation sheet (its callbacks, including `onRevealTranslation` for "Try first") |
+| `features/settings/AdvancedSettingsView.kt` | Sentence Translation and Study Sync rows, their destinations, the `Study` icon (each marked `// Shiori`) |
+| `features/reader/ReaderWebView.kt` | Translation view model, `TranslateSentence` bridge message, translation sheet (its callbacks, including `onRevealTranslation` for "Try first", and `captureSource = book.title` for Send to Captures) |
 | `features/reader/ReaderLookupPopupBridge.kt`, `ReaderLookupPopupLayer.kt` | `translateVisible` / `translateAvailable` flags, `translateSentence` message |
 | `features/dictionary/LookupPopupStack.kt`, `DictionarySearchView.kt`, `ProcessTextLookupActivity.kt` | Pass-through of the translate flag |
 | `assets/hoshi-web/popup/reader-popup-host.js` (+ `icons/translate.svg`) | Translate button in the popup action bar |
@@ -57,7 +59,7 @@ Resolve conflicts by taking upstream's version and re-adding the Shiori hook.
 | `tools/publish-preview.py` | `APK_PREFIX`, `APK_ABIS`, `RELEASE_NAME` constants instead of literals, so `tools/shiori-publish-preview.py` can reuse it |
 | `.github/workflows/android-ci.yml` | Uploads the `shiori-apk` artifact; Gradle heap 6 GB + Kotlin daemon 3 GB (the 4 GB heap ran out in `:app:packageDebug`) |
 | `.github/workflows/release-apk.yml` | Gated to the upstream repo (Shiori uses `shiori-release.yml`) |
-| Tests: `AdvancedSettingsRowsTest`, `MainShellSceneDecoratorTest`, `GitHubReleaseUpdateRepositoryTest`, diagnostics tests, `reader-popup-host.test.mjs` | Match the hooks above (`tools/tests/test_publish_preview.py` passes unchanged) |
+| Tests: `AdvancedSettingsRowsTest` (Study Sync row), `MainShellSceneDecoratorTest`, `GitHubReleaseUpdateRepositoryTest`, diagnostics tests, `reader-popup-host.test.mjs` | Match the hooks above (`tools/tests/test_publish_preview.py` passes unchanged) |
 
 Keep this table current when adding a hook. A new hook in an upstream file is the last
 resort: prefer a Shiori-owned file plus a one-line call.
@@ -69,3 +71,5 @@ resort: prefer a Shiori-owned file plus a one-line call.
 | `ReaderSettingsRepository`, `ReaderSettings` (`volumeKeysTurnPages`, `reverseVolumeKeyDirection`, `pageSwipeThresholdPx`) | Comic reader: page keys, volume keys and swipes follow Hoshi's EPUB settings |
 | `readerHardwareKeyEventForKeyEvent`, `ReaderSwipeGestureTracker`, `readerNavigationDirectionForSwipe` | `features/comic/ComicReaderInput.kt` |
 | `ReaderBottomPanel`, `ReaderSheetSliderRow`, `ReaderSheetSwitchRow`, `LocalHoshiEInkMode` | Comic reader sheets and e-ink mode |
+| `BookStatisticsStore.loadSnapshot()`, `StoredBookStatistics.days`, `StatisticsDay`, `ReadingSession` | `features/study/StudySyncService.kt` (`HoshiReadingSessionsSource`): per-session reading time for the reading log |
+| `StaticSettingsDetailScaffold`, `GroupCard`, `GroupDivider`, `SectionTitle`, `HoshiButton` | Study Sync settings screen |

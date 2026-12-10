@@ -113,4 +113,30 @@
     <string name="comic_layout_auto_crop_hint">Trims blank page edges so the art and text are bigger.</string>
     <string name="comic_layout_tap_zones">Tap edges to turn pages</string>
     <string name="comic_layout_tap_zones_hint">Swipes, page keys and volume keys follow Hoshi\'s reader settings either way.</string>
+    <!-- Study sync: reading time to the N2 drill, Send to Captures -->
+    <string name="study_sync_title">Study Sync</string>
+    <string name="study_sync_intro">Adds your daily reading time (books and manga) to the weekly hours in the N2 drill, and uploads sentences you send to Captures. It uses the drill\'s own secret GitHub gist. Nothing is sent until you connect a token.</string>
+    <string name="study_sync_token_label">GitHub token</string>
+    <string name="study_sync_token_help">Use a classic token with only the gist box ticked (the drill\'s token works). It is stored encrypted on this device.</string>
+    <string name="study_sync_open_token_page">Make a token on GitHub</string>
+    <string name="study_sync_token_placeholder">Paste your token</string>
+    <string name="study_sync_connect">Connect</string>
+    <string name="study_sync_connected_as">Connected as %1$s</string>
+    <string name="study_sync_disconnect">Disconnect</string>
+    <string name="study_sync_now">Sync now</string>
+    <string name="study_sync_syncing">Syncing…</string>
+    <string name="study_sync_last_never">Not synced yet.</string>
+    <string name="study_sync_last_at">Last synced %1$s.</string>
+    <string name="study_sync_today_minutes">Reading today on this device: %1$s min.</string>
+    <string name="study_sync_captures_status">Captures sent: %1$d. Waiting to upload: %2$d.</string>
+    <string name="study_sync_daily">Daily background sync</string>
+    <string name="study_sync_daily_description">Uploads reading time once a day when the device is online.</string>
+    <string name="study_sync_error_token">GitHub refused the token. Paste a new one.</string>
+    <string name="study_sync_error_gist">No N2 drill gist on this GitHub account. Turn on sync in the drill first, then try again.</string>
+    <string name="study_sync_error_offline">Not synced. You seem to be offline.</string>
+    <string name="study_sync_error_damaged">A Shiori file in the gist cannot be read, so nothing was written.</string>
+    <string name="study_sync_error_other">Not synced: %1$s</string>
+    <string name="captures_send">Send to Captures</string>
+    <string name="captures_sent">Sent to Captures</string>
+    <string name="captures_failed">Could not save to Captures</string>
 </resources>
