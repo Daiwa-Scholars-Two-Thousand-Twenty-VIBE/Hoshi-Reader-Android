@@ -78,6 +78,16 @@ class ComicReaderSettingsStore @Inject constructor(
         }
     }
 
+    /** The file's JSON as stored (for backup), or null when the user never changed a setting. */
+    internal suspend fun rawJson(): String? = withContext(io) {
+        mutex.withLock { file.takeIf { it.isFile }?.readText(Charsets.UTF_8) }
+    }
+
+    internal suspend fun restoreJson(raw: String) {
+        val restored = json.decodeFromString(ComicReaderSettings.serializer(), raw)
+        update { restored }
+    }
+
     private fun ensureLoadedLocked(): ComicReaderSettings {
         if (!loaded) {
             loaded = true

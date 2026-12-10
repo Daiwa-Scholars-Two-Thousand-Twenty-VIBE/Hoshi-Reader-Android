@@ -117,10 +117,20 @@ class ComicStatisticsStore internal constructor(
     }
 
     /** Merges restored sessions into the stored ones (newest record wins per session). */
-    internal suspend fun mergeSessions(comicId: String, title: String, incoming: ReadingSessions) = locked {
+    internal suspend fun mergeSessions(
+        comicId: String,
+        title: String,
+        incoming: ReadingSessions,
+        cover: File? = null,
+    ) = locked {
         val dir = dir(comicId)
         val stored = read(dir)
         val merged = Timestamped.merge(stored, incoming)
+        val storedCover = File(dir, COVER_FILE)
+        if (cover?.isFile == true && !storedCover.isFile && merged.isNotEmpty()) {
+            dir.mkdirs()
+            runCatching { cover.copyTo(storedCover, overwrite = true) }
+        }
         if (merged != stored) {
             dir.mkdirs()
             write(File(dir, SESSIONS_FILE), json.encodeToString(serializer, merged))
@@ -130,6 +140,8 @@ class ComicStatisticsStore internal constructor(
             revision.value += 1
         }
     }
+
+    internal fun parseSessions(raw: String): ReadingSessions = json.decodeFromString(serializer, raw)
 
     internal fun notifyChanged() {
         revision.value += 1

@@ -54,6 +54,7 @@ class HoshiBackupRepository @Inject constructor(
     private val ttuConverter: TtuBookDataConverter,
     private val profileRepository: ProfileRepository,
     private val syncStorage: SyncStorage,
+    private val shioriComics: moe.antimony.hoshi.features.comic.ComicBackup = moe.antimony.hoshi.features.comic.ComicBackup.standalone(filesDir, ioDispatcher), // Shiori: manga in Books backups
 ) {
     constructor(filesDir: File) : this(filesDir, Dispatchers.IO)
 
@@ -223,6 +224,7 @@ class HoshiBackupRepository @Inject constructor(
                     exportDictionariesFolder(zip)
                 } else {
                     exportBooksFolder(zip)
+                    shioriComics.exportInto(zip, filesDir.resolve(BackupTarget.Books.folderName)) // Shiori
                 }
             }
         }
@@ -299,6 +301,7 @@ class HoshiBackupRepository @Inject constructor(
                 }
                 if (restoredSeries.exists()) readSeriesLibrary(tempRoot, backupJson)
                 reconcileRestoredBookMetadata(books)
+                shioriComics.restoreFrom(archiveFile, books) // Shiori: merges manga, removes their file from Books
                 bookRepository.storageLock.withLock {
                     replaceDestinationsWithRestoredFolders(listOf(
                         RestoredFolder(books, filesDir.resolve(target.folderName), "books"),

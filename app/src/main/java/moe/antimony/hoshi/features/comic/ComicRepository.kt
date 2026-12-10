@@ -647,6 +647,26 @@ class ComicRepository @Inject constructor(
         }
     }
 
+    /** `Comics/`, the library root (index, settings, one folder per book). Used by [ComicBackup]. */
+    internal val libraryRoot: File get() = comicsRoot
+
+    internal fun bookDirectory(id: String): File = bookDir(id)
+
+    /**
+     * Restore: adds [restored] books to the index, or updates the ones already there (same id),
+     * newest first. The files must already be in place.
+     */
+    internal suspend fun mergeRestoredEntries(restored: List<ComicBookEntry>) = withContext(io) {
+        if (restored.isEmpty()) return@withContext
+        indexMutex.withLock {
+            ensureLoadedLocked()
+            val byId = restored.associateBy { it.id }
+            val kept = _books.value.map { byId[it.id] ?: it }
+            val added = restored.filter { entry -> _books.value.none { it.id == entry.id } }
+            saveIndexLocked((kept + added).sortedByDescending { it.lastAccess })
+        }
+    }
+
     private fun bookDir(id: String): File = File(comicsRoot, id)
 
     private fun bookFile(entry: ComicBookEntry): File = File(bookDir(entry.id), entry.fileName)
