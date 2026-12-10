@@ -426,7 +426,7 @@ internal fun TranslationSettingsView(
                                         )
                                     }
                                     is TranslationSectionState.Error -> {
-                                        ReaderSheetErrorMessage(test.message)
+                                        TranslationErrorMessage(test)
                                     }
                                     else -> Unit
                                 }

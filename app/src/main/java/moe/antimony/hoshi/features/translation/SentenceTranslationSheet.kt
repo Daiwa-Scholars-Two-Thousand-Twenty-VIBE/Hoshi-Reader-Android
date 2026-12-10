@@ -3,6 +3,7 @@ package moe.antimony.hoshi.features.translation
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -298,7 +299,7 @@ internal fun SentenceTranslationSheet(
                         }
                         TranslationSectionState.NeedsModelDownload -> Unit
                         is TranslationSectionState.Error -> {
-                            ReaderSheetErrorMessage(llm.message)
+                            TranslationErrorMessage(llm)
                             Spacer(Modifier.height(6.dp))
                             TextButton(onClick = { onRequestLlm(true) }) {
                                 Text(stringResource(R.string.settings_retry))
@@ -382,6 +383,30 @@ internal fun SentenceTranslationSheet(
             }
         }
     }
+}
+
+/** Shows a plain-language explanation for known failures, with the technical detail under it. */
+@Composable
+internal fun TranslationErrorMessage(error: TranslationSectionState.Error) {
+    val friendly = error.failure?.friendlyMessageRes()?.let { stringResource(it) }
+    val text = if (friendly == null) error.message else friendly + "\n\n" + error.message
+    ReaderSheetErrorMessage(text)
+}
+
+@StringRes
+internal fun TranslationFailure.friendlyMessageRes(): Int? = when (this) {
+    TranslationFailure.Authentication -> R.string.translation_error_auth
+    TranslationFailure.RateLimited -> R.string.translation_error_rate_limited
+    TranslationFailure.Billing -> R.string.translation_error_billing
+    TranslationFailure.Overloaded -> R.string.translation_error_overloaded
+    TranslationFailure.Offline -> R.string.translation_error_offline
+    TranslationFailure.Timeout -> R.string.translation_error_timeout
+    TranslationFailure.ModelUnavailable -> R.string.translation_error_not_found
+    TranslationFailure.Refused -> R.string.translation_error_refused
+    TranslationFailure.Configuration,
+    TranslationFailure.Network,
+    TranslationFailure.InvalidResponse,
+    -> null
 }
 
 /** "Try first" mode: the reader reads the Japanese, then taps to check. Translations load meanwhile. */

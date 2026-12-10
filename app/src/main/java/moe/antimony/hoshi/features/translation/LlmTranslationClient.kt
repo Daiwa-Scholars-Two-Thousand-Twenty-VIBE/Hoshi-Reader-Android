@@ -3,7 +3,9 @@ package moe.antimony.hoshi.features.translation
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.net.NoRouteToHostException
 import java.net.URI
+import java.net.UnknownHostException
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -387,7 +389,11 @@ class OpenAiCompatibleLlmTranslator internal constructor(
     }
 
     private fun ioFailure(error: IOException, request: Request): TranslationException {
-        val failure = if (error is InterruptedIOException) TranslationFailure.Timeout else TranslationFailure.Network
+        val failure = when (error) {
+            is UnknownHostException, is NoRouteToHostException -> TranslationFailure.Offline
+            is InterruptedIOException -> TranslationFailure.Timeout
+            else -> TranslationFailure.Network
+        }
         return TranslationException(failure, message = redactSecrets(error.message ?: failure.name, request), cause = null)
     }
 
@@ -567,7 +573,11 @@ class OpenAiCompatibleLlmTranslator internal constructor(
 
         internal fun mapHttpFailure(code: Int): TranslationFailure = when (code) {
             401, 403 -> TranslationFailure.Authentication
+            402 -> TranslationFailure.Billing
+            404 -> TranslationFailure.ModelUnavailable
+            408 -> TranslationFailure.Timeout
             429 -> TranslationFailure.RateLimited
+            503, 529 -> TranslationFailure.Overloaded
             in 500..599 -> TranslationFailure.Network
             else -> TranslationFailure.InvalidResponse
         }
@@ -576,7 +586,9 @@ class OpenAiCompatibleLlmTranslator internal constructor(
         internal fun failureForErrorType(type: String): TranslationFailure = when (type) {
             "authentication_error", "permission_error", "invalid_api_key" -> TranslationFailure.Authentication
             "rate_limit_error", "rate_limit_exceeded" -> TranslationFailure.RateLimited
-            "overloaded_error", "api_error", "server_error" -> TranslationFailure.Network
+            "billing_error", "insufficient_quota" -> TranslationFailure.Billing
+            "overloaded_error" -> TranslationFailure.Overloaded
+            "api_error", "server_error" -> TranslationFailure.Network
             "not_found_error" -> TranslationFailure.ModelUnavailable
             else -> TranslationFailure.InvalidResponse
         }

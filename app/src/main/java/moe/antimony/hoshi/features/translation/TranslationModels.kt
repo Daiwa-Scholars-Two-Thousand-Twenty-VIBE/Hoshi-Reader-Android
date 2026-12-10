@@ -103,7 +103,8 @@ sealed interface TranslationSectionState<out T> {
     data class Success<T>(val value: T) : TranslationSectionState<T>
     data object NeedsModelDownload : TranslationSectionState<Nothing>
     data object NotConfigured : TranslationSectionState<Nothing>
-    data class Error(val message: String) : TranslationSectionState<Nothing>
+    /** [failure] picks a plain-language explanation in the UI; [message] keeps the technical detail. */
+    data class Error(val message: String, val failure: TranslationFailure? = null) : TranslationSectionState<Nothing>
 }
 
 enum class OfflineModelStatus {
@@ -160,6 +161,9 @@ enum class TranslationFailure {
     InvalidResponse,
     ModelUnavailable,
     Refused,
+    Offline,
+    Billing,
+    Overloaded,
 }
 
 class TranslationException(

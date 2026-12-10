@@ -245,7 +245,7 @@ class TranslationStreamingTest {
             "error" to """{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}""",
         )
         val error = streamFailure(LlmProvider.Anthropic, MockResponse().setHeader("Content-Type", "text/event-stream").setBody(body))
-        assertEquals(TranslationFailure.Network, error?.failure)
+        assertEquals(TranslationFailure.Overloaded, error?.failure)
         assertTrue(error?.message.orEmpty().contains("overloaded_error"))
     }
 

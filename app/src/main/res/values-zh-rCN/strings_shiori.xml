@@ -63,6 +63,14 @@
     <string name="translation_show_translation">显示译文</string>
     <string name="translation_ai_simple_japanese">用简单日语讲解</string>
     <string name="translation_ai_simple_japanese_description">语法说明改用やさしい日本語（约 JLPT N3 词汇）书写，不再用英语。译文本身保持英语。</string>
+    <string name="translation_error_auth">API 密钥被拒绝，可能有误、已过期或已被撤销。请在“设置 → 高级 → 整句翻译”中检查。</string>
+    <string name="translation_error_rate_limited">当前请求过于频繁，请稍等片刻再试。</string>
+    <string name="translation_error_billing">服务商提示该账户余额不足。请充值或检查账单后重试。</string>
+    <string name="translation_error_overloaded">AI 服务当前繁忙，请一分钟后再试。</string>
+    <string name="translation_error_offline">没有网络连接。离线翻译仍可使用。</string>
+    <string name="translation_error_timeout">AI 响应超时，请重试。</string>
+    <string name="translation_error_not_found">未找到该模型或接口地址。请在设置中检查模型名称和 URL。</string>
+    <string name="translation_error_refused">模型拒绝翻译这句话。</string>
     <string name="comic_library_menu_item">打开漫画与 PDF</string>
     <string name="comic_library_title">漫画与 PDF</string>
     <string name="comic_import_action">导入 CBZ / PDF / 图片</string>

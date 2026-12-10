@@ -63,6 +63,14 @@
     <string name="translation_show_translation">Show translation</string>
     <string name="translation_ai_simple_japanese">Explain in simple Japanese</string>
     <string name="translation_ai_simple_japanese_description">Grammar notes are written in やさしい日本語 (about JLPT N3 words) instead of English. The translation itself stays in English.</string>
+    <string name="translation_error_auth">The API key was rejected. It may be wrong, expired or revoked. Check it in Settings → Advanced → Sentence Translation.</string>
+    <string name="translation_error_rate_limited">Too many requests right now. Wait a moment and try again.</string>
+    <string name="translation_error_billing">The provider says this account is out of credit. Add credit or check billing, then try again.</string>
+    <string name="translation_error_overloaded">The AI service is busy right now. Try again in a minute.</string>
+    <string name="translation_error_offline">No internet connection. Offline translation still works.</string>
+    <string name="translation_error_timeout">The AI took too long to answer. Try again.</string>
+    <string name="translation_error_not_found">The model or endpoint was not found. Check the model name and URL in Settings.</string>
+    <string name="translation_error_refused">The model declined to translate this sentence.</string>
     <string name="comic_library_menu_item">Open Manga &amp; PDFs</string>
     <string name="comic_library_title">Manga &amp; PDFs</string>
     <string name="comic_import_action">Import CBZ / PDF / Images</string>

@@ -407,7 +407,10 @@ class TranslationViewModel @Inject constructor(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                _connectionTestState.value = TranslationSectionState.Error(error.message ?: "Connection failed.")
+                _connectionTestState.value = TranslationSectionState.Error(
+                    message = error.message ?: "Connection failed.",
+                    failure = (error as? TranslationException)?.failure,
+                )
             }
         }
     }
@@ -549,7 +552,12 @@ class TranslationViewModel @Inject constructor(
         } catch (error: Exception) {
             if (requestGeneration.get() != generation) return
             _sheetState.update {
-                it.copy(llmState = TranslationSectionState.Error(error.message ?: "AI translation failed."))
+                it.copy(
+                    llmState = TranslationSectionState.Error(
+                        message = error.message ?: "AI translation failed.",
+                        failure = (error as? TranslationException)?.failure,
+                    ),
+                )
             }
         }
     }
