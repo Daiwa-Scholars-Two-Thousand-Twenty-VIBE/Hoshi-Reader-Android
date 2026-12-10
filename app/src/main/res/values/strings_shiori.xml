@@ -95,4 +95,22 @@
     <string name="comic_vision_ocr_action">Re-read &amp; translate with Vision AI</string>
     <string name="comic_vision_ocr_running">Reading image with Vision AI…</string>
     <string name="comic_yomitan_section_title">Yomitan Matches</string>
+    <string name="comic_display_title">Page display</string>
+    <string name="comic_tone_contrast">Contrast</string>
+    <string name="comic_tone_gamma">Gamma</string>
+    <string name="comic_tone_gamma_hint">Higher gamma darkens grey tones without turning white to grey. Helps faint scans on e-ink.</string>
+    <string name="comic_tone_book_only">Only this book</string>
+    <string name="comic_tone_book_only_hint">Off: every book shares the same contrast and gamma.</string>
+    <string name="comic_eink_section">Boox e-ink refresh</string>
+    <string name="comic_eink_refresh_control">Refresh control</string>
+    <string name="comic_eink_refresh_control_hint">Fast refresh while panning and zooming, and a full refresh now and then to clear ghosting. Experimental.</string>
+    <string name="comic_eink_full_refresh_every">Full refresh every N page turns</string>
+    <string name="comic_eink_fast_page_turns">Fast page turns</string>
+    <string name="comic_eink_fast_page_turns_hint">Show the next page with the fast refresh first, then redraw its grey tones.</string>
+    <string name="comic_layout_spreads">Two-page spreads in landscape</string>
+    <string name="comic_layout_spreads_hint">Shows facing pages side by side, in the book\'s reading direction. Wide pages stay alone.</string>
+    <string name="comic_layout_auto_crop">Crop white margins</string>
+    <string name="comic_layout_auto_crop_hint">Trims blank page edges so the art and text are bigger.</string>
+    <string name="comic_layout_tap_zones">Tap edges to turn pages</string>
+    <string name="comic_layout_tap_zones_hint">Swipes, page keys and volume keys follow Hoshi\'s reader settings either way.</string>
 </resources>

@@ -7,7 +7,6 @@ import android.content.Intent
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,7 +45,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.SubtitlesOff
 import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -69,11 +68,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -88,9 +85,12 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.features.dictionary.ProcessTextLookupActivity
 import moe.antimony.hoshi.features.reader.ReaderBottomPanel
+import moe.antimony.hoshi.features.reader.ReaderNavigationDirection
+import moe.antimony.hoshi.features.reader.ReaderPageSwipeThresholdDefaultPx
 import moe.antimony.hoshi.features.reader.ReaderSheetCard
 import moe.antimony.hoshi.features.reader.ReaderSheetErrorMessage
 import moe.antimony.hoshi.features.reader.ReaderSheetTheme
@@ -99,6 +99,7 @@ import moe.antimony.hoshi.features.translation.TranslationSectionState
 import moe.antimony.hoshi.features.translation.TranslationSettings
 import moe.antimony.hoshi.ui.HoshiButton
 import moe.antimony.hoshi.ui.HoshiOutlinedButton
+import moe.antimony.hoshi.ui.theme.LocalHoshiEInkMode
 import moe.antimony.hoshi.ui.theme.hoshiContainerBorder
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
 
@@ -112,7 +113,25 @@ internal fun ComicReaderScreen(
 ) {
     val state by viewModel.readerState.collectAsStateWithLifecycle()
     val translationSettings by viewModel.translationSettings.collectAsStateWithLifecycle()
+    val comicSettings by viewModel.comicSettings.collectAsStateWithLifecycle()
+    val hoshiSettings by viewModel.hoshiReaderSettings.collectAsStateWithLifecycle()
+    val eink = rememberComicEinkRefresh(
+        settings = comicSettings,
+        shownPage = state.currentPage.takeIf { state.pages.isNotEmpty() },
+    )
+    val turnNext = {
+        eink.beforePageTurn()
+        viewModel.nextPage()
+    }
+    val turnPrevious = {
+        eink.beforePageTurn()
+        viewModel.previousPage()
+    }
+    val turn: (ReaderNavigationDirection) -> Unit = { direction ->
+        if (direction == ReaderNavigationDirection.Forward) turnNext() else turnPrevious()
+    }
     val currentState by rememberUpdatedState(state)
+    val currentHoshiSettings by rememberUpdatedState(hoshiSettings)
 
     LaunchedEffect(comicId) {
         viewModel.openBook(comicId)
@@ -125,23 +144,15 @@ internal fun ComicReaderScreen(
         }
     }
 
-        // Wire Boox physical page-turn and volume keys cleanly.
+    // Page keys (Boox page buttons) and volume keys, with Hoshi's EPUB reader settings.
     DisposableEffect(onReaderKeyEventHandlerChange) {
         onReaderKeyEventHandlerChange { event ->
-            if (currentState.lookupSheet != null || currentState.ocrSelectionMode) {
+            if (currentState.lookupSheet != null || currentState.ocrSelectionMode || currentState.displaySheetVisible) {
                 return@onReaderKeyEventHandlerChange false
             }
-            when (event.keyCode) {
-                KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_VOLUME_DOWN -> {
-                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) viewModel.nextPage()
-                    true
-                }
-                KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_VOLUME_UP -> {
-                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) viewModel.previousPage()
-                    true
-                }
-                else -> false
-            }
+            val result = comicKeyResult(event.keyCode, event.action, event.repeatCount, currentHoshiSettings)
+            result.direction?.let(turn)
+            result.consumed
         }
         onDispose { onReaderKeyEventHandlerChange(null) }
     }
@@ -149,6 +160,7 @@ internal fun ComicReaderScreen(
     BackHandler {
         when {
             state.lookupSheet != null -> viewModel.dismissLookupSheet()
+            state.displaySheetVisible -> viewModel.dismissDisplaySheet()
             state.ocrSelectionMode -> viewModel.toggleOcrSelectionMode()
             else -> onClose()
         }
@@ -160,365 +172,446 @@ internal fun ComicReaderScreen(
     var dragEnd by remember(state.currentPage, state.ocrSelectionMode) { mutableStateOf<Offset?>(null) }
 
     val book = state.book
-    val bitmap = state.pageBitmap
+    val shownPages = state.pages
+    val rightToLeft = book?.readingDirection != ComicReadingDirection.Ltr
+    val layout = remember(shownPages, rightToLeft) {
+        ComicPageLayout.build(
+            shownPages.map { ComicLayoutPage(it.pageIndex, it.bitmap.width, it.bitmap.height, it.crop) },
+            rightToLeft,
+        )
+    }
     val density = LocalDensity.current
+    val eInkMode = LocalHoshiEInkMode.current
+    val overlayOutline = comicOverlayOutlineColor()
 
     ReaderSheetTheme {
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .background(Color.White),
-        ) {
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val containerWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
-                val containerHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+        ComicEInkScope {
+            Box(
+                modifier = modifier
+                    .fillMaxSize()
+                    .background(Color.White),
+            ) {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val containerWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+                    val containerHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
 
-                val imageBounds = remember(bitmap, containerWidthPx, containerHeightPx, book?.fitMode) {
-                    if (bitmap == null || bitmap.width <= 0 || bitmap.height <= 0) {
-                        ImageDisplayRect(0f, 0f, containerWidthPx, containerHeightPx)
-                    } else {
-                        computeImageDisplayRect(
-                            imageWidth = bitmap.width.toFloat(),
-                            imageHeight = bitmap.height.toFloat(),
+                    // Two-page spreads whenever the screen is wider than tall.
+                    val wantSpreads = comicSettings.twoPageSpreads && containerWidthPx > containerHeightPx
+                    LaunchedEffect(wantSpreads) { viewModel.setSpreadMode(wantSpreads) }
+
+                    // The laid-out content (one page or a spread, after auto-crop) as one image.
+                    val imageBounds = remember(layout, containerWidthPx, containerHeightPx, book?.fitMode) {
+                        if (layout.slots.isEmpty()) {
+                            ImageDisplayRect(0f, 0f, containerWidthPx, containerHeightPx)
+                        } else {
+                            computeImageDisplayRect(
+                                imageWidth = layout.aspectRatio,
+                                imageHeight = 1f,
+                                containerWidth = containerWidthPx,
+                                containerHeight = containerHeightPx,
+                                fitWidth = book?.fitMode == ComicFitMode.FitWidth,
+                            )
+                        }
+                    }
+
+                    // Start FitWidth tall pages aligned at the top edge instead of vertically centered.
+                    LaunchedEffect(state.currentPage, book?.fitMode, imageBounds) {
+                        if (zoom <= 1.02f) {
+                            val initialTopPan = ((imageBounds.height - containerHeightPx) / 2f).coerceAtLeast(0f)
+                            pan = Offset(0f, initialTopPan)
+                        }
+                    }
+
+                    // Sharp zoom: once the gesture settles, decode the visible part at screen resolution.
+                    LaunchedEffect(layout, zoom, pan, imageBounds) {
+                        val requests = sharpTileRequests(
+                            layout = layout,
+                            pages = shownPages,
+                            imageBounds = imageBounds,
                             containerWidth = containerWidthPx,
                             containerHeight = containerHeightPx,
-                            fitWidth = book?.fitMode == ComicFitMode.FitWidth,
+                            zoom = zoom,
+                            pan = pan,
                         )
-                    }
-                }
-
-                // Start FitWidth tall pages aligned at the top edge instead of vertically centered.
-                LaunchedEffect(state.currentPage, book?.fitMode, imageBounds) {
-                    if (zoom <= 1.02f) {
-                        val initialTopPan = ((imageBounds.height - containerHeightPx) / 2f).coerceAtLeast(0f)
-                        pan = Offset(0f, initialTopPan)
-                    }
-                }
-
-                // Main page canvas
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .pointerInput(state.ocrSelectionMode, book?.readingDirection, zoom, imageBounds) {
-                            if (state.ocrSelectionMode) return@pointerInput
-                            detectTapGestures(
-                                onDoubleTap = {
-                                    if (zoom > 1.05f) {
-                                        zoom = 1f
-                                        val initialTopPan = ((imageBounds.height - containerHeightPx) / 2f).coerceAtLeast(0f)
-                                        pan = Offset(0f, initialTopPan)
-                                    } else {
-                                        zoom = 2f
-                                    }
-                                },
-                                onTap = { offset ->
-                                    if (zoom > 1.05f) {
-                                        viewModel.toggleChrome()
-                                        return@detectTapGestures
-                                    }
-                                    val fractionX = offset.x / size.width.coerceAtLeast(1)
-                                    val isRtl = book?.readingDirection != ComicReadingDirection.Ltr
-                                    when {
-                                        fractionX < 0.28f -> if (isRtl) viewModel.nextPage() else viewModel.previousPage()
-                                        fractionX > 0.72f -> if (isRtl) viewModel.previousPage() else viewModel.nextPage()
-                                        else -> viewModel.toggleChrome()
-                                    }
-                                },
-                            )
+                        if (requests.isEmpty()) {
+                            viewModel.clearSharpTiles()
+                            return@LaunchedEffect
                         }
-                        .pointerInput(state.ocrSelectionMode, imageBounds, containerWidthPx, containerHeightPx) {
-                            if (state.ocrSelectionMode) return@pointerInput
-                            detectTransformGestures { _, panChange, zoomChange, _ ->
-                                val nextZoom = (zoom * zoomChange).coerceIn(1f, 3.5f)
-                                zoom = nextZoom
-                                val maxX = ((imageBounds.width * nextZoom - containerWidthPx) / 2f).coerceAtLeast(0f)
-                                val maxY = ((imageBounds.height * nextZoom - containerHeightPx) / 2f).coerceAtLeast(0f)
-                                pan = Offset(
-                                    x = (pan.x + panChange.x).coerceIn(-maxX, maxX),
-                                    y = (pan.y + panChange.y).coerceIn(-maxY, maxY),
-                                )
-                            }
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (state.pageError != null) {
-                        Box(Modifier.padding(24.dp)) {
-                            ReaderSheetErrorMessage(state.pageError ?: "")
-                        }
-                    } else if (bitmap != null && !bitmap.isRecycled) {
-                        val imageBitmap = remember(bitmap) { bitmap.asImageBitmap() }
-                        val drawnWidthDp = with(density) { imageBounds.width.toDp() }
-                        val drawnHeightDp = with(density) { imageBounds.height.toDp() }
-                        Box(
-                            modifier = Modifier
-                                .requiredSize(width = drawnWidthDp, height = drawnHeightDp)
-                                .graphicsLayer(
-                                    scaleX = zoom,
-                                    scaleY = zoom,
-                                    translationX = pan.x,
-                                    translationY = pan.y,
-                                ),
-                        ) {
-                            Image(
-                                bitmap = imageBitmap,
-                                contentDescription = null,
-                                contentScale = ContentScale.FillBounds,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                            // Mokuro interactive speech-bubble overlays stay locked to the page across pan and zoom.
-                            val mokuroPage = state.mokuroPage
-                            if (mokuroPage != null && state.showMokuroOverlays && !state.ocrSelectionMode) {
-                                val imgW = if (mokuroPage.imgWidth > 0) mokuroPage.imgWidth else bitmap.width
-                                val imgH = if (mokuroPage.imgHeight > 0) mokuroPage.imgHeight else bitmap.height
-                                mokuroPage.blocks.forEachIndexed { idx, block ->
-                                    val rect = block.normalizedRect(imgW, imgH) ?: return@forEachIndexed
-                                    val leftPx = rect.left * imageBounds.width
-                                    val topPx = rect.top * imageBounds.height
-                                    val wDp = with(density) { (rect.width * imageBounds.width).toDp() }
-                                    val hDp = with(density) { (rect.height * imageBounds.height).toDp() }
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.TopStart)
-                                            .offset { IntOffset(leftPx.roundToInt(), topPx.roundToInt()) }
-                                            .size(width = wDp.coerceAtLeast(16.dp), height = hDp.coerceAtLeast(16.dp))
-                                            .border(1.dp, Color.Black.copy(alpha = 0.45f), RoundedCornerShape(3.dp))
-                                            .clickable { viewModel.openMokuroBlock(idx) },
-                                    )
-                                }
-                            }
-                        }
-                    } else if (state.loadingPage) {
-                        CircularProgressIndicator()
+                        delay(ComicSharpZoom.DEBOUNCE_MS)
+                        viewModel.requestSharpTiles(requests)
                     }
-                }
 
-                // Drag-a-box OCR selection overlay (inverts zoom & pan so zoomed-in crops hit the exact text)
-                if (state.ocrSelectionMode) {
+                    // Main page canvas
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .pointerInput(imageBounds, zoom, pan, containerWidthPx, containerHeightPx) {
-                                detectDragGestures(
-                                    onDragStart = { start ->
-                                        dragStart = start
-                                        dragEnd = start
-                                    },
-                                    onDrag = { change, _ ->
-                                        change.consume()
-                                        dragEnd = change.position
-                                    },
-                                    onDragCancel = {
-                                        dragStart = null
-                                        dragEnd = null
-                                    },
-                                    onDragEnd = {
-                                        val s = dragStart
-                                        val e = dragEnd
-                                        dragStart = null
-                                        dragEnd = null
-                                        if (s != null && e != null && imageBounds.width > 1f && imageBounds.height > 1f) {
-                                            val region = mapScreenBoxToNormalizedRegion(
-                                                startX = s.x,
-                                                startY = s.y,
-                                                endX = e.x,
-                                                endY = e.y,
-                                                imageBounds = imageBounds,
-                                                containerWidth = containerWidthPx,
-                                                containerHeight = containerHeightPx,
-                                                zoom = zoom,
-                                                panX = pan.x,
-                                                panY = pan.y,
-                                            )
-                                            if (region.isMeaningful()) {
-                                                viewModel.runRegionOcr(region)
-                                            }
+                            .pointerInput(
+                                state.ocrSelectionMode,
+                                zoom <= 1.02f,
+                                rightToLeft,
+                                hoshiSettings?.pageSwipeThresholdPx,
+                            ) {
+                                if (state.ocrSelectionMode || zoom > 1.02f) return@pointerInput
+                                detectComicPageSwipes(
+                                    thresholdPx = (hoshiSettings?.pageSwipeThresholdPx ?: ReaderPageSwipeThresholdDefaultPx).toFloat(),
+                                ) { swipe -> turn(comicSwipeDirection(swipe, rightToLeft)) }
+                            }
+                            .pointerInput(
+                                state.ocrSelectionMode,
+                                rightToLeft,
+                                zoom,
+                                imageBounds,
+                                comicSettings.tapZonesTurnPages,
+                            ) {
+                                if (state.ocrSelectionMode) return@pointerInput
+                                detectTapGestures(
+                                    onDoubleTap = {
+                                        if (zoom > 1.05f) {
+                                            zoom = 1f
+                                            val initialTopPan = ((imageBounds.height - containerHeightPx) / 2f).coerceAtLeast(0f)
+                                            pan = Offset(0f, initialTopPan)
+                                        } else {
+                                            zoom = 2f
                                         }
                                     },
-                                )
-                            },
-                    ) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val s = dragStart
-                            val e = dragEnd
-                            if (s != null && e != null) {
-                                val topLeft = Offset(minOf(s.x, e.x), minOf(s.y, e.y))
-                                val boxSize = Size(kotlin.math.abs(e.x - s.x), kotlin.math.abs(e.y - s.y))
-                                drawRect(
-                                    color = Color.White.copy(alpha = 0.25f),
-                                    topLeft = topLeft,
-                                    size = boxSize,
-                                )
-                                drawRect(
-                                    color = Color.White,
-                                    topLeft = topLeft,
-                                    size = boxSize,
-                                    style = Stroke(width = 6f),
-                                )
-                                drawRect(
-                                    color = Color.Black,
-                                    topLeft = topLeft,
-                                    size = boxSize,
-                                    style = Stroke(width = 3f),
+                                    onTap = { offset ->
+                                        if (zoom > 1.05f) {
+                                            viewModel.toggleChrome()
+                                            return@detectTapGestures
+                                        }
+                                        val fractionX = offset.x / size.width.coerceAtLeast(1)
+                                        val edge = comicTapZoneDirection(fractionX, rightToLeft)
+                                            .takeIf { comicSettings.tapZonesTurnPages }
+                                        if (edge != null) turn(edge) else viewModel.toggleChrome()
+                                    },
                                 )
                             }
-                        }
-                        Surface(
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .statusBarsPadding()
-                                .padding(top = 12.dp),
-                            shape = RoundedCornerShape(24.dp),
-                            color = hoshiSurfaces.overlay,
-                            border = hoshiContainerBorder(),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            .pointerInput(state.ocrSelectionMode, imageBounds, containerWidthPx, containerHeightPx) {
+                                if (state.ocrSelectionMode) return@pointerInput
+                                detectTransformGestures { _, panChange, zoomChange, _ ->
+                                    eink.onPanZoom()
+                                    val nextZoom = (zoom * zoomChange).coerceIn(1f, 3.5f)
+                                    zoom = nextZoom
+                                    val maxX = ((imageBounds.width * nextZoom - containerWidthPx) / 2f).coerceAtLeast(0f)
+                                    val maxY = ((imageBounds.height * nextZoom - containerHeightPx) / 2f).coerceAtLeast(0f)
+                                    pan = Offset(
+                                        x = (pan.x + panChange.x).coerceIn(-maxX, maxX),
+                                        y = (pan.y + panChange.y).coerceIn(-maxY, maxY),
+                                    )
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (state.pageError != null) {
+                            Box(Modifier.padding(24.dp)) {
+                                ReaderSheetErrorMessage(state.pageError ?: "")
+                            }
+                        } else if (layout.slots.isNotEmpty()) {
+                            val drawnWidthDp = with(density) { imageBounds.width.toDp() }
+                            val drawnHeightDp = with(density) { imageBounds.height.toDp() }
+                            Box(
+                                modifier = Modifier
+                                    .requiredSize(width = drawnWidthDp, height = drawnHeightDp)
+                                    .graphicsLayer(
+                                        scaleX = zoom,
+                                        scaleY = zoom,
+                                        translationX = pan.x,
+                                        translationY = pan.y,
+                                    ),
                             ) {
-                                Icon(Icons.Rounded.CropFree, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Text(
-                                    text = stringResource(R.string.comic_ocr_drag_hint),
-                                    style = MaterialTheme.typography.labelLarge,
+                                ComicPageCanvas(
+                                    layout = layout,
+                                    pages = shownPages,
+                                    tiles = state.sharpTiles,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contrast = state.pageTone.contrast,
                                 )
-                                TextButton(onClick = viewModel::toggleOcrSelectionMode) {
-                                    Text(stringResource(R.string.action_cancel))
+                                // Mokuro speech-bubble boxes, mapped through the crop and spread layout.
+                                if (state.showMokuroOverlays && !state.ocrSelectionMode) {
+                                    shownPages.forEach { page ->
+                                        val mokuroPage = page.mokuroPage ?: return@forEach
+                                        val slot = layout.slotFor(page.pageIndex) ?: return@forEach
+                                        val imgW = if (mokuroPage.imgWidth > 0) mokuroPage.imgWidth else page.bitmap.width
+                                        val imgH = if (mokuroPage.imgHeight > 0) mokuroPage.imgHeight else page.bitmap.height
+                                        mokuroPage.blocks.forEachIndexed { idx, block ->
+                                            val pageRect = block.normalizedRect(imgW, imgH) ?: return@forEachIndexed
+                                            val rect = ComicSharpZoom.intersect(slot.pageToContent(pageRect), slot.contentRect)
+                                                ?: return@forEachIndexed
+                                            val leftPx = rect.left * imageBounds.width
+                                            val topPx = rect.top * imageBounds.height
+                                            val wDp = with(density) { (rect.width * imageBounds.width).toDp() }
+                                            val hDp = with(density) { (rect.height * imageBounds.height).toDp() }
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopStart)
+                                                    .offset { IntOffset(leftPx.roundToInt(), topPx.roundToInt()) }
+                                                    .size(width = wDp.coerceAtLeast(16.dp), height = hDp.coerceAtLeast(16.dp))
+                                                    .border(1.dp, overlayOutline, RoundedCornerShape(3.dp))
+                                                    .clickable { viewModel.openMokuroBlock(page.pageIndex, idx) },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } else if (state.loadingPage) {
+                            ComicBusyIndicator()
+                        }
+                    }
+
+                    // Drag-a-box OCR selection overlay (inverts zoom & pan so zoomed-in crops hit the exact text)
+                    if (state.ocrSelectionMode) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(imageBounds, zoom, pan, containerWidthPx, containerHeightPx, layout) {
+                                    detectDragGestures(
+                                        onDragStart = { start ->
+                                            dragStart = start
+                                            dragEnd = start
+                                        },
+                                        onDrag = { change, _ ->
+                                            change.consume()
+                                            dragEnd = change.position
+                                        },
+                                        onDragCancel = {
+                                            dragStart = null
+                                            dragEnd = null
+                                        },
+                                        onDragEnd = {
+                                            val s = dragStart
+                                            val e = dragEnd
+                                            dragStart = null
+                                            dragEnd = null
+                                            if (s != null && e != null && imageBounds.width > 1f && imageBounds.height > 1f) {
+                                                val region = mapScreenBoxToNormalizedRegion(
+                                                    startX = s.x,
+                                                    startY = s.y,
+                                                    endX = e.x,
+                                                    endY = e.y,
+                                                    imageBounds = imageBounds,
+                                                    containerWidth = containerWidthPx,
+                                                    containerHeight = containerHeightPx,
+                                                    zoom = zoom,
+                                                    panX = pan.x,
+                                                    panY = pan.y,
+                                                )
+                                                val hit = layout.contentToPage(region)
+                                                if (hit != null && hit.region.isMeaningful()) {
+                                                    viewModel.runRegionOcr(hit.pageIndex, hit.region)
+                                                }
+                                            }
+                                        },
+                                    )
+                                },
+                        ) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val s = dragStart
+                                val e = dragEnd
+                                if (s != null && e != null) {
+                                    val topLeft = Offset(minOf(s.x, e.x), minOf(s.y, e.y))
+                                    val boxSize = Size(kotlin.math.abs(e.x - s.x), kotlin.math.abs(e.y - s.y))
+                                    if (!eInkMode) {
+                                        drawRect(
+                                            color = Color.White.copy(alpha = 0.25f),
+                                            topLeft = topLeft,
+                                            size = boxSize,
+                                        )
+                                    }
+                                    drawRect(
+                                        color = Color.White,
+                                        topLeft = topLeft,
+                                        size = boxSize,
+                                        style = Stroke(width = 6f),
+                                    )
+                                    drawRect(
+                                        color = Color.Black,
+                                        topLeft = topLeft,
+                                        size = boxSize,
+                                        style = Stroke(width = 3f),
+                                    )
+                                }
+                            }
+                            Surface(
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .statusBarsPadding()
+                                    .padding(top = 12.dp),
+                                shape = RoundedCornerShape(24.dp),
+                                color = hoshiSurfaces.overlay,
+                                border = hoshiContainerBorder(),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(Icons.Rounded.CropFree, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Text(
+                                        text = stringResource(R.string.comic_ocr_drag_hint),
+                                        style = MaterialTheme.typography.labelLarge,
+                                    )
+                                    TextButton(onClick = viewModel::toggleOcrSelectionMode) {
+                                        Text(stringResource(R.string.action_cancel))
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            // Floating compact OCR button when chrome is hidden so OCR is always 1 tap away on Boox
-            if (!state.chromeVisible && !state.ocrSelectionMode && state.lookupSheet == null) {
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .navigationBarsPadding()
-                        .padding(16.dp),
-                    shape = RoundedCornerShape(24.dp),
-                    color = hoshiSurfaces.overlay,
-                    border = hoshiContainerBorder(),
-                ) {
-                    IconButton(onClick = viewModel::toggleOcrSelectionMode) {
-                        Icon(
-                            imageVector = Icons.Rounded.CropFree,
-                            contentDescription = stringResource(R.string.comic_ocr_region_action),
-                        )
-                    }
-                }
-            }
-
-            // Top and bottom reader chrome
-            if (state.chromeVisible && !state.ocrSelectionMode) {
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth(),
-                    color = hoshiSurfaces.overlay,
-                    border = hoshiContainerBorder(),
-                ) {
-                    Row(
+                // Floating compact OCR button when chrome is hidden so OCR is always 1 tap away on Boox
+                if (!state.chromeVisible && !state.ocrSelectionMode && state.lookupSheet == null) {
+                    Surface(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                            .align(Alignment.BottomEnd)
+                            .navigationBarsPadding()
+                            .padding(16.dp),
+                        shape = RoundedCornerShape(24.dp),
+                        color = hoshiSurfaces.overlay,
+                        border = hoshiContainerBorder(),
                     ) {
-                        IconButton(onClick = onClose) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = stringResource(R.string.action_back),
-                            )
-                        }
-                        Text(
-                            text = book?.title.orEmpty(),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
                         IconButton(onClick = viewModel::toggleOcrSelectionMode) {
                             Icon(
                                 imageVector = Icons.Rounded.CropFree,
                                 contentDescription = stringResource(R.string.comic_ocr_region_action),
                             )
                         }
-                        if (book?.hasMokuro == true) {
-                            IconButton(onClick = viewModel::toggleMokuroOverlays) {
-                                Icon(
-                                    imageVector = if (state.showMokuroOverlays) Icons.Rounded.Subtitles else Icons.Rounded.SubtitlesOff,
-                                    contentDescription = stringResource(R.string.comic_toggle_mokuro),
-                                )
-                            }
-                        }
-                        IconButton(onClick = viewModel::toggleFitMode) {
-                            Icon(
-                                imageVector = Icons.Rounded.FitScreen,
-                                contentDescription = stringResource(R.string.comic_toggle_fit),
-                            )
-                        }
-                        IconButton(onClick = viewModel::toggleReadingDirection) {
-                            Icon(
-                                imageVector = Icons.Rounded.SwapHoriz,
-                                contentDescription = stringResource(R.string.comic_toggle_direction),
-                            )
-                        }
                     }
                 }
 
-                if (book != null && book.pageCount > 1) {
+                // Top and bottom reader chrome
+                if (state.chromeVisible && !state.ocrSelectionMode) {
                     Surface(
                         modifier = Modifier
-                            .align(Alignment.BottomCenter)
+                            .align(Alignment.TopCenter)
                             .fillMaxWidth(),
                         color = hoshiSurfaces.overlay,
                         border = hoshiContainerBorder(),
                     ) {
-                        Column(
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .navigationBarsPadding()
-                                .padding(horizontal = 20.dp, vertical = 10.dp),
+                                .statusBarsPadding()
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            var sliderPage by remember(state.currentPage) { mutableFloatStateOf(state.currentPage.toFloat()) }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.comic_page_progress, sliderPage.roundToInt() + 1, book.pageCount),
-                                    style = MaterialTheme.typography.labelLarge,
-                                )
-                                Text(
-                                    text = if (book.readingDirection == ComicReadingDirection.Rtl) "RTL" else "LTR",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = hoshiSurfaces.muted,
+                            IconButton(onClick = onClose) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = stringResource(R.string.action_back),
                                 )
                             }
-                            Slider(
-                                value = sliderPage,
-                                onValueChange = { sliderPage = it },
-                                onValueChangeFinished = { viewModel.goToPage(sliderPage.roundToInt()) },
-                                valueRange = 0f..(book.pageCount - 1).toFloat(),
+                            Text(
+                                text = book?.title.orEmpty(),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
                             )
+                            IconButton(onClick = viewModel::toggleOcrSelectionMode) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CropFree,
+                                    contentDescription = stringResource(R.string.comic_ocr_region_action),
+                                )
+                            }
+                            if (book?.hasMokuro == true) {
+                                IconButton(onClick = viewModel::toggleMokuroOverlays) {
+                                    Icon(
+                                        imageVector = if (state.showMokuroOverlays) Icons.Rounded.Subtitles else Icons.Rounded.SubtitlesOff,
+                                        contentDescription = stringResource(R.string.comic_toggle_mokuro),
+                                    )
+                                }
+                            }
+                            IconButton(onClick = viewModel::toggleFitMode) {
+                                Icon(
+                                    imageVector = Icons.Rounded.FitScreen,
+                                    contentDescription = stringResource(R.string.comic_toggle_fit),
+                                )
+                            }
+                            IconButton(onClick = viewModel::toggleDisplaySheet) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Tune,
+                                    contentDescription = stringResource(R.string.comic_display_title),
+                                )
+                            }
+                            IconButton(onClick = viewModel::toggleReadingDirection) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SwapHoriz,
+                                    contentDescription = stringResource(R.string.comic_toggle_direction),
+                                )
+                            }
+                        }
+                    }
+
+                    if (book != null && book.pageCount > 1) {
+                        Surface(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth(),
+                            color = hoshiSurfaces.overlay,
+                            border = hoshiContainerBorder(),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .navigationBarsPadding()
+                                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                            ) {
+                                var sliderPage by remember(state.currentPage) { mutableFloatStateOf(state.currentPage.toFloat()) }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.comic_page_progress, sliderPage.roundToInt() + 1, book.pageCount),
+                                        style = MaterialTheme.typography.labelLarge,
+                                    )
+                                    Text(
+                                        text = if (book.readingDirection == ComicReadingDirection.Rtl) "RTL" else "LTR",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = hoshiSurfaces.muted,
+                                    )
+                                }
+                                Slider(
+                                    value = sliderPage,
+                                    onValueChange = { sliderPage = it },
+                                    onValueChangeFinished = {
+                                        eink.beforePageTurn()
+                                        viewModel.goToPage(sliderPage.roundToInt())
+                                    },
+                                    valueRange = 0f..(book.pageCount - 1).toFloat(),
+                                )
+                            }
                         }
                     }
                 }
-            }
 
-            // Lookup + Yomitan + Translation bottom sheet
-            state.lookupSheet?.let { sheet ->
-                ComicLookupSheet(
-                    sheet = sheet,
-                    settings = translationSettings,
-                    onTapCharOffset = viewModel::lookupWordAtOffset,
-                    onRunVisionOcr = viewModel::runVisionOcrOnLastRegion,
-                    onRequestAiTranslation = viewModel::requestAiTranslationForSheet,
-                    onDismiss = viewModel::dismissLookupSheet,
-                )
+                // Lookup + Yomitan + Translation bottom sheet
+                if (state.displaySheetVisible) {
+                    ComicDisplaySheet(
+                        state = state,
+                        settings = comicSettings,
+                        showEinkRefresh = OnyxEinkPanel.isSupported || comicSettings.einkRefreshControl,
+                        onSettingsChange = viewModel::updateComicSettings,
+                        onPreviewTone = viewModel::previewPageTone,
+                        onCommitTone = viewModel::commitPageTone,
+                        onToneForBookOnly = viewModel::setToneForBookOnly,
+                        onResetTone = viewModel::resetPageTone,
+                        onDismiss = viewModel::dismissDisplaySheet,
+                    )
+                }
+
+                state.lookupSheet?.let { sheet ->
+                    ComicLookupSheet(
+                        sheet = sheet,
+                        settings = translationSettings,
+                        onTapCharOffset = viewModel::lookupWordAtOffset,
+                        onRunVisionOcr = viewModel::runVisionOcrOnLastRegion,
+                        onRequestAiTranslation = viewModel::requestAiTranslationForSheet,
+                        onDismiss = viewModel::dismissLookupSheet,
+                    )
+                }
             }
         }
     }
@@ -598,7 +691,7 @@ private fun ComicLookupSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            ComicBusyIndicator(size = 18.dp, strokeWidth = 2.dp)
                             Text(stringResource(R.string.comic_ocr_running), style = MaterialTheme.typography.bodyMedium)
                         }
                     }
@@ -647,7 +740,7 @@ private fun ComicLookupSheet(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         if (sheet.visionOcrLoading) {
-                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            ComicBusyIndicator(size = 16.dp, strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp))
                             Text(stringResource(R.string.comic_vision_ocr_running))
                         } else {
@@ -755,7 +848,7 @@ private fun ComicLookupSheet(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                ComicBusyIndicator(size = 18.dp, strokeWidth = 2.dp)
                                 Text(stringResource(R.string.translation_loading_ai), color = hoshiSurfaces.muted)
                             }
                         }
@@ -809,7 +902,7 @@ private fun ComicLookupSheet(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                ComicBusyIndicator(size = 16.dp, strokeWidth = 2.dp)
                                 Text(stringResource(R.string.translation_loading_offline), color = hoshiSurfaces.muted)
                             }
                         }
@@ -831,6 +924,37 @@ private fun ComicLookupSheet(
                 }
             }
         }
+    }
+}
+
+/** Sharp-zoom requests for every shown page whose base bitmap is too small for the current zoom. */
+private fun sharpTileRequests(
+    layout: ComicPageLayout,
+    pages: List<ComicShownPage>,
+    imageBounds: ImageDisplayRect,
+    containerWidth: Float,
+    containerHeight: Float,
+    zoom: Float,
+    pan: Offset,
+): List<ComicTileRequest> {
+    if (layout.slots.isEmpty() || zoom < ComicSharpZoom.MIN_ZOOM) return emptyList()
+    val visible = ComicSharpZoom.visibleRegion(imageBounds, containerWidth, containerHeight, zoom, pan.x, pan.y)
+        ?: return emptyList()
+    return layout.visiblePageRegions(visible).mapNotNull { visiblePage ->
+        val slot = layout.slotFor(visiblePage.pageIndex) ?: return@mapNotNull null
+        val page = pages.firstOrNull { it.pageIndex == visiblePage.pageIndex } ?: return@mapNotNull null
+        if (page.bitmap.isRecycled) return@mapNotNull null
+        // Size of the whole (uncropped) page as drawn at zoom 1.
+        val pageWidth = slot.contentRect.width * imageBounds.width / slot.crop.width.coerceAtLeast(1e-4f)
+        val pageHeight = slot.contentRect.height * imageBounds.height / slot.crop.height.coerceAtLeast(1e-4f)
+        if (!ComicSharpZoom.needsSharpTile(zoom, page.bitmap.width, pageWidth)) return@mapNotNull null
+        ComicTileRequest(
+            pageIndex = visiblePage.pageIndex,
+            visible = visiblePage.region,
+            pageDisplayWidth = pageWidth,
+            pageDisplayHeight = pageHeight,
+            zoom = zoom,
+        )
     }
 }
 

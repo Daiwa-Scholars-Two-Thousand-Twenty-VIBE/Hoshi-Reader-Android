@@ -17,6 +17,7 @@ import java.nio.charset.Charset
 import java.util.Locale
 import java.util.UUID
 import java.util.zip.ZipFile
+import kotlin.math.roundToInt
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -31,6 +32,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import moe.antimony.hoshi.di.CacheDir
 import moe.antimony.hoshi.di.FilesDir
 import moe.antimony.hoshi.di.IoDispatcher
 
@@ -38,12 +40,15 @@ import moe.antimony.hoshi.di.IoDispatcher
 class ComicRepository @Inject constructor(
     @param:FilesDir private val filesDir: File,
     @param:IoDispatcher private val io: CoroutineDispatcher,
+    @param:CacheDir private val cacheDir: File = File(filesDir.parentFile ?: filesDir, "cache"),
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
     }
     private val indexMutex = Mutex()
+    private val pageFileMutex = Mutex()
+    private val pageFilesRoot: File get() = File(cacheDir, "comic-pages")
     private val comicsRoot: File get() = File(filesDir, "Comics")
     private val indexFile: File get() = File(comicsRoot, "comics_index.json")
 
@@ -346,8 +351,9 @@ class ComicRepository @Inject constructor(
                                 mokuroFileName = SIDECAR_MOKURO_NAME
                             }
                         }
-                        val firstBytes = zip.getInputStream(zip.getEntry(imageEntries.first())).use { it.readBytes() }
-                        coverFileName = writeCoverThumbnail(dir, decodeScaledBitmap(firstBytes, MAX_COVER_EDGE_PX))
+                        val coverEntry = zip.getEntry(imageEntries.first())
+                        val cover = decodeScaledBitmapStream(MAX_COVER_EDGE_PX) { zip.getInputStream(coverEntry) }
+                        coverFileName = writeCoverThumbnail(dir, cover)
                     }
                 }
                 ComicFormat.Pdf -> {
@@ -436,23 +442,32 @@ class ComicRepository @Inject constructor(
         }
     }
 
+    /** Renders a page at about [maxEdgePx], with [gamma] baked in when it is not 1. */
     suspend fun renderPage(
         entry: ComicBookEntry,
         pageIndex: Int,
         maxEdgePx: Int = DEFAULT_PAGE_MAX_EDGE_PX,
+        gamma: Float = 1f,
     ): Bitmap = withContext(io) {
+        val bitmap = renderPageUntoned(entry, pageIndex, maxEdgePx, mutable = gamma != 1f)
+        if (gamma != 1f) ComicPageToneMath.applyLut(bitmap, ComicPageToneMath.gammaLut(gamma))
+        bitmap
+    }
+
+    private suspend fun renderPageUntoned(
+        entry: ComicBookEntry,
+        pageIndex: Int,
+        maxEdgePx: Int,
+        mutable: Boolean = false,
+    ): Bitmap {
         val file = bookFile(entry)
-        when (entry.format) {
+        return when (entry.format) {
             ComicFormat.Cbz -> {
-                require(file.isFile) { "Book file is missing." }
-                openZipFile(file).use { zip ->
-                    val names = sortedCbzImageEntries(zip)
-                    val targetName = names.getOrNull(pageIndex)
-                        ?: throw IndexOutOfBoundsException("Page $pageIndex out of bounds (${names.size}).")
-                    val bytes = zip.getInputStream(zip.getEntry(targetName)).use { it.readBytes() }
-                    decodeScaledBitmap(bytes, maxEdgePx)
-                        ?: throw IllegalStateException("Could not decode page image $targetName.")
-                }
+                // Decode from a small extracted file, not a byte array of the whole entry; the same
+                // file feeds BitmapRegionDecoder for sharp zoom and OCR crops.
+                val pageFile = extractCbzPage(entry, pageIndex)
+                decodeScaledBitmapFile(pageFile, maxEdgePx, mutable)
+                    ?: throw IllegalStateException("Could not decode page image ${pageFile.name}.")
             }
             ComicFormat.Pdf -> {
                 require(file.isFile) { "Book file is missing." }
@@ -470,13 +485,79 @@ class ComicRepository @Inject constructor(
                 val files = sortedImageFolderFiles(file)
                 val target = files.getOrNull(pageIndex)
                     ?: throw IndexOutOfBoundsException("Page $pageIndex out of bounds (${files.size}).")
-                decodeScaledBitmapFile(target, maxEdgePx)
+                decodeScaledBitmapFile(target, maxEdgePx, mutable)
                     ?: throw IllegalStateException("Could not decode page image ${target.name}.")
             }
         }
     }
 
-    /** Crops a normalized [region] at high resolution for crisp Japanese OCR. */
+    /**
+     * Opens a decoder for any region of one page, or null when the page format cannot be region
+     * decoded (for example BMP). The caller owns the decoder and must close it.
+     */
+    internal suspend fun openPageDecoder(entry: ComicBookEntry, pageIndex: Int): ComicPageDecoder? = withContext(io) {
+        try {
+            val file = bookFile(entry)
+            when (entry.format) {
+                ComicFormat.Cbz -> ImageFileRegionDecoder.open(extractCbzPage(entry, pageIndex))
+                ComicFormat.ImageFolder -> {
+                    if (!file.isDirectory) return@withContext null
+                    sortedImageFolderFiles(file).getOrNull(pageIndex)?.let(ImageFileRegionDecoder::open)
+                }
+                ComicFormat.Pdf -> PdfPageRegionDecoder.open(file, pageIndex)
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Extracts one CBZ page to the cache so it can be decoded from a file. Only the open book's
+     * pages are kept, and at most [MAX_CACHED_PAGE_FILES] of them.
+     */
+    private suspend fun extractCbzPage(entry: ComicBookEntry, pageIndex: Int): File = pageFileMutex.withLock {
+        val archive = bookFile(entry)
+        require(archive.isFile) { "Book file is missing." }
+        val bookPagesDir = File(pageFilesRoot, entry.id)
+        pageFilesRoot.listFiles()?.forEach { if (it.name != entry.id) it.deleteRecursively() }
+        bookPagesDir.mkdirs()
+        val existing = bookPagesDir.listFiles()?.firstOrNull {
+            it.name.substringBefore('.') == pageIndex.toString() && !it.name.endsWith(".tmp") && it.length() > 0
+        }
+        if (existing != null) {
+            existing.setLastModified(System.currentTimeMillis())
+            return@withLock existing
+        }
+        val target = openZipFile(archive).use { zip ->
+            val names = sortedCbzImageEntries(zip)
+            val targetName = names.getOrNull(pageIndex)
+                ?: throw IndexOutOfBoundsException("Page $pageIndex out of bounds (${names.size}).")
+            val ext = targetName.substringAfterLast('.', "img").lowercase(Locale.ROOT)
+            val out = File(bookPagesDir, "$pageIndex.$ext")
+            val tmp = File(bookPagesDir, "$pageIndex.$ext.tmp")
+            zip.getInputStream(zip.getEntry(targetName)).use { input ->
+                FileOutputStream(tmp).use { output -> input.copyTo(output, bufferSize = 64 * 1024) }
+            }
+            if (!tmp.renameTo(out)) {
+                tmp.copyTo(out, overwrite = true)
+                tmp.delete()
+            }
+            out
+        }
+        bookPagesDir.listFiles()
+            ?.filter { it.isFile && it != target }
+            ?.sortedByDescending { it.lastModified() }
+            ?.drop(MAX_CACHED_PAGE_FILES - 1)
+            ?.forEach { it.delete() }
+        target
+    }
+
+    /**
+     * Crops a normalized [region] at high resolution for crisp Japanese OCR. Decodes only that
+     * region (page long edge up to [OCR_PAGE_MAX_EDGE_PX]) instead of rendering the whole page.
+     */
     suspend fun cropPageForOcr(
         entry: ComicBookEntry,
         pageIndex: Int,
@@ -484,9 +565,14 @@ class ComicRepository @Inject constructor(
     ): Bitmap = withContext(io) {
         val normalized = region.normalized()
         require(normalized.isMeaningful()) { "Selected region is too small for OCR." }
-        val pageBitmap = renderPage(entry, pageIndex, OCR_PAGE_MAX_EDGE_PX)
+        openPageDecoder(entry, pageIndex)?.use { decoder ->
+            val size = ocrCropSize(normalized, decoder.sourceWidth, decoder.sourceHeight, OCR_PAGE_MAX_EDGE_PX)
+            decoder.decodeRegion(normalized, size.width, size.height)
+        }?.let { return@withContext it }
+        // Fallback for formats the region decoder cannot read (BMP).
+        val pageBitmap = renderPageUntoned(entry, pageIndex, OCR_PAGE_MAX_EDGE_PX)
         var cropped: Bitmap? = null
-        return@withContext try {
+        try {
             val left = (normalized.left * pageBitmap.width).toInt().coerceIn(0, pageBitmap.width - 1)
             val top = (normalized.top * pageBitmap.height).toInt().coerceIn(0, pageBitmap.height - 1)
             val right = (normalized.right * pageBitmap.width).toInt().coerceIn(left + 1, pageBitmap.width)
@@ -539,12 +625,25 @@ class ComicRepository @Inject constructor(
         }
     }
 
+    suspend fun updateBookPageTone(comicId: String, tone: ComicPageTone?): ComicBookEntry? = withContext(io) {
+        indexMutex.withLock {
+            ensureLoadedLocked()
+            var target: ComicBookEntry? = null
+            val updated = _books.value.map { entry ->
+                if (entry.id == comicId) entry.copy(pageTone = tone?.clamped()).also { target = it } else entry
+            }
+            if (target != null) saveIndexLocked(updated)
+            target
+        }
+    }
+
     suspend fun deleteBook(comicId: String) = withContext(io) {
         indexMutex.withLock {
             ensureLoadedLocked()
             val updated = _books.value.filterNot { it.id == comicId }
             saveIndexLocked(updated)
             bookDir(comicId).deleteRecursively()
+            File(pageFilesRoot, comicId).deleteRecursively()
         }
     }
 
@@ -598,32 +697,24 @@ class ComicRepository @Inject constructor(
         }
     }
 
-    private fun decodeScaledBitmap(bytes: ByteArray, maxEdgePx: Int): Bitmap? {
+    /** Two passes over a fresh stream (bounds, then pixels), so the image is never held as bytes. */
+    private fun decodeScaledBitmapStream(maxEdgePx: Int, open: () -> InputStream): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        val longest = maxOf(bounds.outWidth, bounds.outHeight)
-        var sampleSize = 1
-        while (longest > 0 && longest / (sampleSize * 2) >= maxEdgePx) {
-            sampleSize *= 2
-        }
+        open().use { BitmapFactory.decodeStream(it, null, bounds) }
         val opts = BitmapFactory.Options().apply {
-            inSampleSize = sampleSize
+            inSampleSize = sampleSizeForMaxEdge(bounds.outWidth, bounds.outHeight, maxEdgePx)
             inPreferredConfig = Bitmap.Config.RGB_565
         }
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+        return open().use { BitmapFactory.decodeStream(it, null, opts) }
     }
 
-    private fun decodeScaledBitmapFile(file: File, maxEdgePx: Int): Bitmap? {
+    private fun decodeScaledBitmapFile(file: File, maxEdgePx: Int, mutable: Boolean = false): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, bounds)
-        val longest = maxOf(bounds.outWidth, bounds.outHeight)
-        var sampleSize = 1
-        while (longest > 0 && longest / (sampleSize * 2) >= maxEdgePx) {
-            sampleSize *= 2
-        }
         val opts = BitmapFactory.Options().apply {
-            inSampleSize = sampleSize
+            inSampleSize = sampleSizeForMaxEdge(bounds.outWidth, bounds.outHeight, maxEdgePx)
             inPreferredConfig = Bitmap.Config.RGB_565
+            inMutable = mutable
         }
         return BitmapFactory.decodeFile(file.absolutePath, opts)
     }
@@ -657,8 +748,28 @@ class ComicRepository @Inject constructor(
         private const val MAX_COVER_EDGE_PX = 512
         private const val DEFAULT_PAGE_MAX_EDGE_PX = 1800
         private const val OCR_PAGE_MAX_EDGE_PX = 2800
+        private const val MAX_CACHED_PAGE_FILES = 8
 
         private val IMAGE_EXTENSIONS = ComicFolderImportPlanner.IMAGE_EXTENSIONS
+
+        /** Largest power-of-two sample size that keeps the longest edge at or above [maxEdgePx]. */
+        internal fun sampleSizeForMaxEdge(width: Int, height: Int, maxEdgePx: Int): Int {
+            val longest = maxOf(width, height)
+            var sampleSize = 1
+            while (longest > 0 && maxEdgePx > 0 && longest / (sampleSize * 2) >= maxEdgePx) {
+                sampleSize *= 2
+            }
+            return sampleSize
+        }
+
+        /** OCR crop size: the region at full source resolution, as if the page's long edge were at most [maxPageEdgePx]. */
+        internal fun ocrCropSize(region: ComicRegionRect, sourceWidth: Int, sourceHeight: Int, maxPageEdgePx: Int): ComicTileSize {
+            val scale = minOf(1f, maxPageEdgePx.toFloat() / maxOf(sourceWidth, sourceHeight).coerceAtLeast(1))
+            return ComicTileSize(
+                width = (region.width * sourceWidth * scale).roundToInt().coerceAtLeast(1),
+                height = (region.height * sourceHeight * scale).roundToInt().coerceAtLeast(1),
+            )
+        }
 
         /** Opens a ZIP/CBZ archive, falling back to Shift_JIS for Japanese Windows archives without the UTF-8 flag. */
         internal fun openZipFile(file: File): ZipFile = try {
