@@ -3,7 +3,6 @@ package moe.antimony.hoshi.features.comic
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
@@ -90,7 +89,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import moe.antimony.hoshi.R
-import moe.antimony.hoshi.features.dictionary.ProcessTextLookupActivity
 import moe.antimony.hoshi.features.reader.ReaderBottomPanel
 import moe.antimony.hoshi.features.reader.ReaderNavigationDirection
 import moe.antimony.hoshi.features.reader.ReaderPageSwipeThresholdDefaultPx
@@ -114,6 +112,7 @@ internal fun ComicReaderScreen(
     modifier: Modifier = Modifier,
     viewModel: ComicViewModel = hiltViewModel(),
 ) {
+    val context = LocalContext.current
     val state by viewModel.readerState.collectAsStateWithLifecycle()
     val translationSettings by viewModel.translationSettings.collectAsStateWithLifecycle()
     val comicSettings by viewModel.comicSettings.collectAsStateWithLifecycle()
@@ -626,6 +625,9 @@ internal fun ComicReaderScreen(
                         onTapCharOffset = viewModel::lookupWordAtOffset,
                         onRunVisionOcr = viewModel::runVisionOcrOnLastRegion,
                         onRequestAiTranslation = viewModel::requestAiTranslationForSheet,
+                        onOpenFullDictionary = { word ->
+                            viewModel.openFullDictionary(word) { mining -> launchHoshiYomitanOverlay(context, mining) }
+                        },
                         onDismiss = viewModel::dismissLookupSheet,
                     )
                 }
@@ -641,6 +643,7 @@ private fun ComicLookupSheet(
     onTapCharOffset: (Int) -> Unit,
     onRunVisionOcr: () -> Unit,
     onRequestAiTranslation: (Boolean) -> Unit,
+    onOpenFullDictionary: (String?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -672,11 +675,7 @@ private fun ComicLookupSheet(
                     Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.translation_copy))
                 }
                 IconButton(
-                    onClick = {
-                        val lookupText = sheet.dictionaryEntries.firstOrNull()?.matched?.takeIf { it.isNotBlank() }
-                            ?: sheet.text
-                        launchHoshiYomitanOverlay(context, lookupText)
-                    },
+                    onClick = { onOpenFullDictionary(sheet.dictionaryEntries.firstOrNull()?.matched) },
                 ) {
                     Icon(Icons.Rounded.MenuBook, contentDescription = stringResource(R.string.comic_open_full_dictionary))
                 }
@@ -787,10 +786,7 @@ private fun ComicLookupSheet(
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(
-                            onClick = {
-                                val target = sheet.dictionaryEntries.firstOrNull()?.matched ?: sheet.text
-                                launchHoshiYomitanOverlay(context, target)
-                            },
+                            onClick = { onOpenFullDictionary(sheet.dictionaryEntries.firstOrNull()?.matched) },
                         ) {
                             Text(stringResource(R.string.comic_open_full_dictionary))
                         }
@@ -1041,11 +1037,7 @@ private fun copyComicText(context: Context, text: String) {
     clipboard.setPrimaryClip(ClipData.newPlainText("Comic OCR Text", text))
 }
 
-private fun launchHoshiYomitanOverlay(context: Context, text: String) {
-    val intent = Intent(context, ProcessTextLookupActivity::class.java).apply {
-        action = Intent.ACTION_PROCESS_TEXT
-        type = "text/plain"
-        putExtra(Intent.EXTRA_PROCESS_TEXT, text)
-    }
-    runCatching { context.startActivity(intent) }
+/** Hoshi's Yomitan popup, with the bubble, title and picture for cards mined there. */
+private fun launchHoshiYomitanOverlay(context: Context, mining: ComicMiningContext) {
+    runCatching { context.startActivity(ComicLookupExtras.lookupIntent(context, mining)) }
 }

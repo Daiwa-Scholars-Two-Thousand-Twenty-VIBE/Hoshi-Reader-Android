@@ -54,6 +54,9 @@ data class ComicLookupSheetState(
     val cropRegion: ComicRegionRect? = null,
     /** Page the OCR region was cut from (spreads show two). */
     val cropPageIndex: Int? = null,
+    /** The bubble or OCR box, cropped as the Anki card's picture. */
+    val pictureRegion: ComicRegionRect? = null,
+    val picturePageIndex: Int? = null,
 )
 
 /** A part of one page decoded at zoom resolution, drawn over the base page. */
@@ -113,6 +116,7 @@ internal class ComicViewModel @Inject constructor(
     private val comicSettingsStore: ComicReaderSettingsStore,
     readerSettingsRepository: ReaderSettingsRepository,
     private val statisticsStore: ComicStatisticsStore,
+    private val ankiPictures: ComicAnkiPictures,
     @param:ApplicationScope private val appScope: CoroutineScope,
 ) : ViewModel() {
     /** Hoshi's own reader settings: volume-key and swipe conventions are shared with EPUBs. */
@@ -496,6 +500,8 @@ internal class ComicViewModel @Inject constructor(
                     source = ComicOcrSource.Mokuro,
                     precedingContext = before,
                     followingContext = after,
+                    pictureRegion = block.normalizedRect(page.imgWidth, page.imgHeight)?.let { ComicAnkiPictures.pictureRegion(it) },
+                    picturePageIndex = pageIndex,
                 ),
             )
         }
@@ -519,6 +525,8 @@ internal class ComicViewModel @Inject constructor(
                     ocrLoading = true,
                     cropRegion = normalized,
                     cropPageIndex = pageIndex,
+                    pictureRegion = normalized,
+                    picturePageIndex = pageIndex,
                 ),
             )
         }
@@ -671,6 +679,39 @@ internal class ComicViewModel @Inject constructor(
             }
             _readerState.update { it.copy(lookupSheet = it.lookupSheet?.copy(llmTranslation = TranslationSectionState.Loading)) }
             runLlmTranslation(sheet.text, sheet.precedingContext, sheet.followingContext, settings, gen, forceRefresh)
+        }
+    }
+
+    /**
+     * Opens Hoshi's full Yomitan popup for the sheet's text from [word] (or the tapped word) on,
+     * with the bubble as the Anki sentence, the book title and the cropped bubble as the picture.
+     */
+    fun openFullDictionary(word: String?, onReady: (ComicMiningContext) -> Unit) {
+        val state = _readerState.value
+        val sheet = state.lookupSheet ?: return
+        val book = state.book
+        val tapped = sheet.tappedCharIndex
+        val offset = when {
+            word.isNullOrBlank() -> tapped
+            tapped != null && sheet.text.regionMatches(tapped, word, 0, word.length) -> tapped
+            else -> sheet.text.indexOf(word).takeIf { it >= 0 } ?: tapped
+        }
+        statistics?.activity()
+        viewModelScope.launch {
+            val picture = if (book != null && sheet.pictureRegion != null) {
+                runCatching {
+                    val crop = comicRepository.cropPageForOcr(book, sheet.picturePageIndex ?: state.currentPage, sheet.pictureRegion)
+                    try {
+                        ankiPictures.write(crop)
+                    } finally {
+                        crop.recycle()
+                    }
+                }.getOrNull()
+            } else {
+                null
+            }
+            val mining = ComicLookupExtras.miningContext(sheet.text, offset, book?.title, picture?.absolutePath) ?: return@launch
+            onReady(mining)
         }
     }
 
