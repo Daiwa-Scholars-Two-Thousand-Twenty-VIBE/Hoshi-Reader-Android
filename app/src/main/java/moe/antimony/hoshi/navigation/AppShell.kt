@@ -235,6 +235,11 @@ fun AppShell(
         booksBackStack.openReaderRoute(bookId, skipSyncOnOpen)
     }
 
+    fun openComicLibrary() { // Shiori
+        selectedTab = MainTab.Books
+        if (booksBackStack.lastOrNull() != AppRoute.ComicLibraryRoute) booksBackStack.add(AppRoute.ComicLibraryRoute)
+    }
+
     fun returnToSasayakiReader(bookId: String) {
         clearReaderRoutesOutsideBooks()
         selectedTab = MainTab.Books
@@ -282,12 +287,7 @@ fun AppShell(
                     readerSettings = currentReaderSettings,
                     onReaderSettingsChange = currentOnReaderSettingsChange,
                     onOpenReader = ::openReader,
-                    onOpenComics = {
-                        selectedTab = MainTab.Books
-                        if (booksBackStack.lastOrNull() != AppRoute.ComicLibraryRoute) {
-                            booksBackStack.add(AppRoute.ComicLibraryRoute)
-                        }
-                    },
+                    onOpenComics = ::openComicLibrary,
                     bookshelfRefreshKey = bookshelfRefreshKey,
                     dictionaryFocusRequestKey = dictionaryFocusRequestKey,
                 )
@@ -430,12 +430,7 @@ fun AppShell(
                     readerSettings = currentReaderSettings,
                     onReaderSettingsChange = currentOnReaderSettingsChange,
                     onOpenReader = ::openReader,
-                    onOpenComics = {
-                        selectedTab = MainTab.Books
-                        if (booksBackStack.lastOrNull() != AppRoute.ComicLibraryRoute) {
-                            booksBackStack.add(AppRoute.ComicLibraryRoute)
-                        }
-                    },
+                    onOpenComics = ::openComicLibrary,
                     bookshelfRefreshKey = bookshelfRefreshKey,
                     dictionaryFocusRequestKey = dictionaryFocusRequestKey,
                 )

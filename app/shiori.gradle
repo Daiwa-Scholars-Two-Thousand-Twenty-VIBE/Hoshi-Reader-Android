@@ -1,0 +1,25 @@
+// Shiori-only build settings. Applied at the end of build.gradle.kts with one line, so the
+// upstream Hoshi build file stays as close to upstream as possible and merges stay clean.
+
+android {
+    buildTypes {
+        debug {
+            // CI debug APKs are signed with a throwaway key, so they get their own package and
+            // can never block installing a signed Shiori release (moe.antimony.hoshi.shiori).
+            applicationIdSuffix ".shiori.debug"
+            manifestPlaceholders["appLabel"] = "Shiori Debug"
+        }
+        release {
+            applicationIdSuffix ".shiori"
+            manifestPlaceholders["appLabel"] = "Shiori"
+            // Unminified until the emulator smoke test guards R8 (see docs/SHIORI_ROADMAP.md).
+            minifyEnabled false
+            shrinkResources false
+        }
+    }
+}
+
+dependencies {
+    implementation "com.google.mlkit:translate:17.0.3"
+    implementation "com.google.mlkit:text-recognition-japanese:16.0.1"
+}

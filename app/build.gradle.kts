@@ -114,20 +114,16 @@ android {
                 .ifEmpty { "moe.antimony.hoshi.$name.oauth" }
         }
         debug {
-            // CI debug APKs are signed with a throwaway key, so they get their own package and
-            // can never block installing a signed Shiori release (moe.antimony.hoshi.shiori).
-            applicationIdSuffix = ".shiori.debug"
-            manifestPlaceholders["appLabel"] = "Shiori Debug"
+            applicationIdSuffix = ".debug"
+            manifestPlaceholders["appLabel"] = "Hoshi Debug"
             ndk {
                 abiFilters += listOf("arm64-v8a", "x86_64")
             }
         }
         release {
-            applicationIdSuffix = ".shiori"
-            // Shiori ships unminified so release behaves exactly like the debug builds we test.
-            isMinifyEnabled = false
-            isShrinkResources = false
-            manifestPlaceholders["appLabel"] = "Shiori"
+            isMinifyEnabled = true
+            isShrinkResources = true
+            manifestPlaceholders["appLabel"] = "Hoshi Reader"
             ndk {
                 abiFilters += listOf(releaseAbi)
             }
@@ -168,8 +164,6 @@ android {
 
 dependencies {
     implementation(libs.google.play.services.auth)
-    implementation(libs.mlkit.translate)
-    implementation(libs.mlkit.text.recognition.japanese)
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.androidx.browser)
     implementation(libs.jsoup)
@@ -350,3 +344,6 @@ afterEvaluate {
         dependsOn(buildRustAndroidRelease)
     }
 }
+
+// Shiori fork settings (package name, label, signing, extra dependencies) live in shiori.gradle.
+apply(from = "shiori.gradle")

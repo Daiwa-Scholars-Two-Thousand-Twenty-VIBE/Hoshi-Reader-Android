@@ -7,10 +7,6 @@ import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 import moe.antimony.hoshi.features.bookshelf.AndroidBookshelfRepository
 import moe.antimony.hoshi.features.bookshelf.BookshelfRepository
-import moe.antimony.hoshi.features.comic.ComicOfflineOcrEngine
-import moe.antimony.hoshi.features.comic.ComicVisionOcrEngine
-import moe.antimony.hoshi.features.comic.MlKitJapaneseOcrEngine
-import moe.antimony.hoshi.features.comic.VisionLlmOcrClient
 import moe.antimony.hoshi.features.dictionary.AndroidDictionarySearchRepository
 import moe.antimony.hoshi.features.dictionary.AndroidDictionaryViewModelRepository
 import moe.antimony.hoshi.features.dictionary.DictionarySearchRepository
@@ -27,10 +23,6 @@ import moe.antimony.hoshi.features.sync.DriveAuthorizer
 import moe.antimony.hoshi.features.sync.DriveSyncDataSource
 import moe.antimony.hoshi.features.sync.TtuDriveHandler
 import moe.antimony.hoshi.features.sync.GoogleDriveAuth
-import moe.antimony.hoshi.features.translation.LlmSentenceTranslator
-import moe.antimony.hoshi.features.translation.MlKitOfflineSentenceTranslator
-import moe.antimony.hoshi.features.translation.OfflineSentenceTranslator
-import moe.antimony.hoshi.features.translation.OpenAiCompatibleLlmTranslator
 import moe.antimony.hoshi.features.update.AndroidUpdateDownloadManager
 import moe.antimony.hoshi.features.update.GitHubReleaseUpdateRepository
 import moe.antimony.hoshi.features.update.ReleaseUpdateRepository
@@ -81,20 +73,4 @@ internal interface HoshiBindingsModule {
     @Binds
     @Singleton
     fun bindReleaseUpdateRepository(repository: GitHubReleaseUpdateRepository): ReleaseUpdateRepository
-
-    @Binds
-    @Singleton
-    fun bindOfflineSentenceTranslator(translator: MlKitOfflineSentenceTranslator): OfflineSentenceTranslator
-
-    @Binds
-    @Singleton
-    fun bindLlmSentenceTranslator(translator: OpenAiCompatibleLlmTranslator): LlmSentenceTranslator
-
-    @Binds
-    @Singleton
-    fun bindComicOfflineOcrEngine(engine: MlKitJapaneseOcrEngine): ComicOfflineOcrEngine
-
-    @Binds
-    @Singleton
-    fun bindComicVisionOcrEngine(engine: VisionLlmOcrClient): ComicVisionOcrEngine
 }

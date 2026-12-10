@@ -1,0 +1,3 @@
+# Shiori keeps its own README; upstream README edits never conflict.
+# Needs: git config merge.ours.driver true (the sync workflow sets it).
+README.md merge=ours
