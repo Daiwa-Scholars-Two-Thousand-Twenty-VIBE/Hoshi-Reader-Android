@@ -51,3 +51,11 @@ Resolve conflicts by taking upstream's version and re-adding the Shiori hook.
 
 Keep this table current when adding a hook. A new hook in an upstream file is the last
 resort: prefer a Shiori-owned file plus a one-line call.
+
+## Upstream code Shiori calls (no edits, but a rename breaks the build)
+
+| Upstream symbol | Used by |
+| --- | --- |
+| `ReaderSettingsRepository`, `ReaderSettings` (`volumeKeysTurnPages`, `reverseVolumeKeyDirection`, `pageSwipeThresholdPx`) | Comic reader: page keys, volume keys and swipes follow Hoshi's EPUB settings |
+| `readerHardwareKeyEventForKeyEvent`, `ReaderSwipeGestureTracker`, `readerNavigationDirectionForSwipe` | `features/comic/ComicReaderInput.kt` |
+| `ReaderBottomPanel`, `ReaderSheetSliderRow`, `ReaderSheetSwitchRow`, `LocalHoshiEInkMode` | Comic reader sheets and e-ink mode |
