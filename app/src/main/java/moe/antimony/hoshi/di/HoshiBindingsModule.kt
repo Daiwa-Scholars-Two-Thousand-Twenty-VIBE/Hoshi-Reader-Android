@@ -61,7 +61,7 @@ internal interface HoshiBindingsModule {
 
     @Binds
     @Singleton
-    fun bindStatisticsRepository(repository: AndroidStatisticsRepository): StatisticsRepository
+    fun bindStatisticsRepository(repository: moe.antimony.hoshi.shiori.ShioriStatisticsRepository): StatisticsRepository // Shiori: adds manga
 
     @Binds
     fun bindStatisticsDateProvider(provider: SystemStatisticsDateProvider): StatisticsDateProvider

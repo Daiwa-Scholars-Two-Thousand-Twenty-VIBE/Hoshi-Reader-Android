@@ -47,6 +47,7 @@ Resolve conflicts by taking upstream's version and re-adding the Shiori hook.
 | `navigation/AppShell.kt` | `openComic()`, the comic reader route, `onOpenComic` pass-through, Shiori issue URL |
 | `navigation/MainShellSceneDecorator.kt` | The comic reader route counts as Books tab |
 | `features/bookshelf/BookshelfView.kt` | One library (about 25 lines, all marked `// Shiori`): `onOpenComic` parameter, `rememberComicShelfState`, the "Manga & PDFs" shelf line in the home grid, `emptyLibrary` also checks comics, the file and folder importers route comic picks through `ComicShelfState` (the folder importer's EPUB call is wrapped in an `importEpubs` lambda), and the picker MIME types add `ComicImportRouting.pickerMimeTypes`. Logic lives in `features/comic/ComicShelf*.kt` and `ComicImportRouting.kt` |
+| `di/HoshiBindingsModule.kt` | One line: `StatisticsRepository` is bound to `shiori/ShioriStatisticsRepository`, which wraps upstream's `AndroidStatisticsRepository` and adds manga reading sessions (`Comics/statistics/`) |
 | `features/settings/AdvancedSettingsView.kt` | Sentence Translation settings row and destination |
 | `features/reader/ReaderWebView.kt` | Translation view model, `TranslateSentence` bridge message, translation sheet (its callbacks, including `onRevealTranslation` for "Try first") |
 | `features/reader/ReaderLookupPopupBridge.kt`, `ReaderLookupPopupLayer.kt` | `translateVisible` / `translateAvailable` flags, `translateSentence` message |
@@ -69,3 +70,6 @@ resort: prefer a Shiori-owned file plus a one-line call.
 | `ReaderSettingsRepository`, `ReaderSettings` (`volumeKeysTurnPages`, `reverseVolumeKeyDirection`, `pageSwipeThresholdPx`) | Comic reader: page keys, volume keys and swipes follow Hoshi's EPUB settings |
 | `readerHardwareKeyEventForKeyEvent`, `ReaderSwipeGestureTracker`, `readerNavigationDirectionForSwipe` | `features/comic/ComicReaderInput.kt` |
 | `ReaderBottomPanel`, `ReaderSheetSliderRow`, `ReaderSheetSwitchRow`, `LocalHoshiEInkMode` | Comic reader sheets and e-ink mode |
+| `BookshelfSectionHeader`, `BookCoverCard`, `BookCoverSource`, `BookActionItem`, `BookImportItem`, `bookshelfProgressText`, `MainShellLayoutSpec`, `BookshelfCoverMode`, `BookSortOption`, `HoshiMenuPopup`, `HoshiMenuGroup`, `SafImportDirectoryScanner` | `features/comic/ComicShelf*.kt` (the Manga & PDFs shelf and import routing) |
+| `ReaderStatisticsTracker`, `ReaderStatisticsClock`, `ReadingSession(s)`, `StatisticsDay`, `Timestamped`, `isReaderMatchableCodePoint` | `features/comic/ComicReadingStatistics.kt`, `ComicStatisticsStore.kt` (manga sessions use upstream's tracker and file format) |
+| `StatisticsRepository`, `AndroidStatisticsRepository`, `StatisticsSnapshot`, `StatisticsDayAggregate`, `StatisticsBookContribution`, `StatisticsBookRecords` | `shiori/ShioriStatisticsRepository.kt` |

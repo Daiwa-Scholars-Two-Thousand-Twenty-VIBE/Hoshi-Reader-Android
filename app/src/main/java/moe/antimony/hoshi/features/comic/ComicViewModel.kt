@@ -10,6 +10,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import moe.antimony.hoshi.di.ApplicationScope
 import moe.antimony.hoshi.features.reader.ReaderSettings
 import moe.antimony.hoshi.features.reader.ReaderSettingsRepository
 import moe.antimony.hoshi.features.translation.LlmSentenceTranslator
@@ -110,6 +112,8 @@ internal class ComicViewModel @Inject constructor(
     private val translationCache: TranslationCache,
     private val comicSettingsStore: ComicReaderSettingsStore,
     readerSettingsRepository: ReaderSettingsRepository,
+    private val statisticsStore: ComicStatisticsStore,
+    @param:ApplicationScope private val appScope: CoroutineScope,
 ) : ViewModel() {
     /** Hoshi's own reader settings: volume-key and swipe conventions are shared with EPUBs. */
     val hoshiReaderSettings: StateFlow<ReaderSettings?> = readerSettingsRepository.settings
@@ -167,6 +171,12 @@ internal class ComicViewModel @Inject constructor(
     /** Gamma baked into every cached page and tile; changing it drops them. */
     @Volatile private var decodedGamma = 1f
     @Volatile private var gammaLut: IntArray? = null
+
+    /** Reading time and characters for Hoshi's statistics; null while no book is open. */
+    private var statistics: ComicReadingAccountant? = null
+    private var statisticsBook: ComicBookEntry? = null
+    private var statisticsTickJob: Job? = null
+    private var readerInForeground = true
 
     init {
         refreshLibrary()
@@ -271,6 +281,7 @@ internal class ComicViewModel @Inject constructor(
             if (pageLoadGeneration.get() != gen) return@launch
             activeMokuro = mokuro
             activeCbzEntries = entries
+            startStatistics(entry)
             // Each PDF decoder holds its own PdfRenderer document, so keep fewer of them open.
             val maxOpen = if (entry.format == ComicFormat.Pdf) MAX_OPEN_PDF_DECODERS else MAX_OPEN_PAGE_DECODERS
             decoderPool = ComicPageDecoderPool(maxOpen = maxOpen) { pageIndex ->
@@ -290,6 +301,7 @@ internal class ComicViewModel @Inject constructor(
     }
 
     fun closeBook() {
+        stopStatistics()
         pageLoadGeneration.incrementAndGet()
         lookupGeneration.incrementAndGet()
         openBookJob?.cancel()
@@ -468,6 +480,7 @@ internal class ComicViewModel @Inject constructor(
     }
 
     fun openMokuroBlock(pageIndex: Int, blockIndex: Int) {
+        statistics?.activity()
         val page = _readerState.value.pages.firstOrNull { it.pageIndex == pageIndex }?.mokuroPage ?: return
         val block = page.blocks.getOrNull(blockIndex) ?: return
         val text = block.text
@@ -490,6 +503,7 @@ internal class ComicViewModel @Inject constructor(
     }
 
     fun runRegionOcr(pageIndex: Int, region: ComicRegionRect) {
+        statistics?.activity()
         val state = _readerState.value
         val book = state.book ?: return
         val normalized = region.normalized()
@@ -621,6 +635,7 @@ internal class ComicViewModel @Inject constructor(
     }
 
     fun lookupWordAtOffset(charOffset: Int) {
+        statistics?.activity()
         val sheet = _readerState.value.lookupSheet ?: return
         val text = sheet.text
         if (text.isBlank()) return
@@ -837,6 +852,10 @@ internal class ComicViewModel @Inject constructor(
             )
         }
         viewModelScope.launch { runCatching { comicRepository.updateProgress(book.id, anchor) } }
+        statistics?.let { stats ->
+            stats.pagesShown(pages.map { it.pageIndex to it.mokuroPage })
+            saveStatistics()
+        }
         prefetchAfter(book, spread.last(), gen)
     }
 
@@ -1032,7 +1051,60 @@ internal class ComicViewModel @Inject constructor(
         }
     }
 
+    /** The reader screen went to the background (false) or came back (true). */
+    fun setReaderForeground(foreground: Boolean) {
+        if (readerInForeground == foreground) return
+        readerInForeground = foreground
+        val stats = statistics ?: return
+        if (foreground) {
+            stats.resume()
+        } else {
+            stats.pause()
+            saveStatistics()
+        }
+    }
+
+    private suspend fun startStatistics(entry: ComicBookEntry) {
+        val sessions = runCatching { statisticsStore.load(entry.id) }.getOrDefault(emptyMap())
+        val resetMinutes = runCatching { statisticsStore.resetMinutes() }.getOrDefault(0)
+        val stats = ComicReadingAccountant(sessions, resetMinutes, onRolloverSessions = { saveStatistics() })
+        statistics = stats
+        statisticsBook = entry
+        if (readerInForeground) stats.resume()
+        statisticsTickJob?.cancel()
+        statisticsTickJob = viewModelScope.launch {
+            while (true) {
+                delay(STATISTICS_TICK_MS)
+                statistics?.checkIdle()
+                saveStatistics()
+            }
+        }
+    }
+
+    private fun stopStatistics() {
+        statisticsTickJob?.cancel()
+        statisticsTickJob = null
+        statistics?.pause()
+        saveStatistics()
+        statistics = null
+        statisticsBook = null
+    }
+
+    /** Saves new reading activity in the app scope, so closing the reader never loses it. */
+    private fun saveStatistics() {
+        val stats = statistics ?: return
+        val book = statisticsBook ?: return
+        val sessions = stats.sessionsToSave() ?: return
+        appScope.launch {
+            runCatching {
+                val cover = withContext(Dispatchers.IO) { comicRepository.coverFile(book) }
+                statisticsStore.saveTrackedSessions(book.id, book.title, cover, sessions)
+            }.onSuccess { saved -> if (statistics === stats) stats.applySavedSessions(saved) }
+        }
+    }
+
     override fun onCleared() {
+        stopStatistics()
         pageCache.evictAll()
         super.onCleared()
     }
@@ -1042,5 +1114,6 @@ internal class ComicViewModel @Inject constructor(
         const val MAX_OPEN_PDF_DECODERS = 2
         const val PAGE_CACHE_BYTES = 24 * 1024 * 1024
         const val TILE_RECYCLE_DELAY_MS = 1_000L
+        const val STATISTICS_TICK_MS = 30_000L
     }
 }
