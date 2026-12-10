@@ -17,6 +17,7 @@ import java.nio.charset.Charset
 import java.util.Locale
 import java.util.UUID
 import java.util.zip.ZipFile
+import kotlin.math.roundToInt
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -350,8 +351,9 @@ class ComicRepository @Inject constructor(
                                 mokuroFileName = SIDECAR_MOKURO_NAME
                             }
                         }
-                        val firstBytes = zip.getInputStream(zip.getEntry(imageEntries.first())).use { it.readBytes() }
-                        coverFileName = writeCoverThumbnail(dir, decodeScaledBitmap(firstBytes, MAX_COVER_EDGE_PX))
+                        val coverEntry = zip.getEntry(imageEntries.first())
+                        val cover = decodeScaledBitmapStream(MAX_COVER_EDGE_PX) { zip.getInputStream(coverEntry) }
+                        coverFileName = writeCoverThumbnail(dir, cover)
                     }
                 }
                 ComicFormat.Pdf -> {
@@ -539,7 +541,10 @@ class ComicRepository @Inject constructor(
         target
     }
 
-    /** Crops a normalized [region] at high resolution for crisp Japanese OCR. */
+    /**
+     * Crops a normalized [region] at high resolution for crisp Japanese OCR. Decodes only that
+     * region (page long edge up to [OCR_PAGE_MAX_EDGE_PX]) instead of rendering the whole page.
+     */
     suspend fun cropPageForOcr(
         entry: ComicBookEntry,
         pageIndex: Int,
@@ -547,9 +552,14 @@ class ComicRepository @Inject constructor(
     ): Bitmap = withContext(io) {
         val normalized = region.normalized()
         require(normalized.isMeaningful()) { "Selected region is too small for OCR." }
+        openPageDecoder(entry, pageIndex)?.use { decoder ->
+            val size = ocrCropSize(normalized, decoder.sourceWidth, decoder.sourceHeight, OCR_PAGE_MAX_EDGE_PX)
+            decoder.decodeRegion(normalized, size.width, size.height)
+        }?.let { return@withContext it }
+        // Fallback for formats the region decoder cannot read (BMP).
         val pageBitmap = renderPage(entry, pageIndex, OCR_PAGE_MAX_EDGE_PX)
         var cropped: Bitmap? = null
-        return@withContext try {
+        try {
             val left = (normalized.left * pageBitmap.width).toInt().coerceIn(0, pageBitmap.width - 1)
             val top = (normalized.top * pageBitmap.height).toInt().coerceIn(0, pageBitmap.height - 1)
             val right = (normalized.right * pageBitmap.width).toInt().coerceIn(left + 1, pageBitmap.width)
@@ -662,31 +672,22 @@ class ComicRepository @Inject constructor(
         }
     }
 
-    private fun decodeScaledBitmap(bytes: ByteArray, maxEdgePx: Int): Bitmap? {
+    /** Two passes over a fresh stream (bounds, then pixels), so the image is never held as bytes. */
+    private fun decodeScaledBitmapStream(maxEdgePx: Int, open: () -> InputStream): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        val longest = maxOf(bounds.outWidth, bounds.outHeight)
-        var sampleSize = 1
-        while (longest > 0 && longest / (sampleSize * 2) >= maxEdgePx) {
-            sampleSize *= 2
-        }
+        open().use { BitmapFactory.decodeStream(it, null, bounds) }
         val opts = BitmapFactory.Options().apply {
-            inSampleSize = sampleSize
+            inSampleSize = sampleSizeForMaxEdge(bounds.outWidth, bounds.outHeight, maxEdgePx)
             inPreferredConfig = Bitmap.Config.RGB_565
         }
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+        return open().use { BitmapFactory.decodeStream(it, null, opts) }
     }
 
     private fun decodeScaledBitmapFile(file: File, maxEdgePx: Int): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, bounds)
-        val longest = maxOf(bounds.outWidth, bounds.outHeight)
-        var sampleSize = 1
-        while (longest > 0 && longest / (sampleSize * 2) >= maxEdgePx) {
-            sampleSize *= 2
-        }
         val opts = BitmapFactory.Options().apply {
-            inSampleSize = sampleSize
+            inSampleSize = sampleSizeForMaxEdge(bounds.outWidth, bounds.outHeight, maxEdgePx)
             inPreferredConfig = Bitmap.Config.RGB_565
         }
         return BitmapFactory.decodeFile(file.absolutePath, opts)
@@ -724,6 +725,25 @@ class ComicRepository @Inject constructor(
         private const val MAX_CACHED_PAGE_FILES = 8
 
         private val IMAGE_EXTENSIONS = ComicFolderImportPlanner.IMAGE_EXTENSIONS
+
+        /** Largest power-of-two sample size that keeps the longest edge at or above [maxEdgePx]. */
+        internal fun sampleSizeForMaxEdge(width: Int, height: Int, maxEdgePx: Int): Int {
+            val longest = maxOf(width, height)
+            var sampleSize = 1
+            while (longest > 0 && maxEdgePx > 0 && longest / (sampleSize * 2) >= maxEdgePx) {
+                sampleSize *= 2
+            }
+            return sampleSize
+        }
+
+        /** OCR crop size: the region at full source resolution, as if the page's long edge were at most [maxPageEdgePx]. */
+        internal fun ocrCropSize(region: ComicRegionRect, sourceWidth: Int, sourceHeight: Int, maxPageEdgePx: Int): ComicTileSize {
+            val scale = minOf(1f, maxPageEdgePx.toFloat() / maxOf(sourceWidth, sourceHeight).coerceAtLeast(1))
+            return ComicTileSize(
+                width = (region.width * sourceWidth * scale).roundToInt().coerceAtLeast(1),
+                height = (region.height * sourceHeight * scale).roundToInt().coerceAtLeast(1),
+            )
+        }
 
         /** Opens a ZIP/CBZ archive, falling back to Shift_JIS for Japanese Windows archives without the UTF-8 flag. */
         internal fun openZipFile(file: File): ZipFile = try {

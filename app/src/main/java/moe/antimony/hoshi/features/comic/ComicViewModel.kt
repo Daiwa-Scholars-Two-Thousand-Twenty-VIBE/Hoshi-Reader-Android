@@ -108,7 +108,10 @@ internal class ComicViewModel @Inject constructor(
 
     private var activeMokuro: MokuroDocument? = null
     private var activeCbzEntries: List<String> = emptyList()
-    private val pageCache = object : LruCache<Int, Bitmap>(3) {}
+    // Sized in bytes, not pages: a 1800 px RGB_565 page is about 4.6 MB, so this holds ~5 pages.
+    private val pageCache = object : LruCache<Int, Bitmap>(PAGE_CACHE_BYTES) {
+        override fun sizeOf(key: Int, value: Bitmap): Int = value.allocationByteCount
+    }
     private val pageLoadGeneration = AtomicLong(0)
     private val lookupGeneration = AtomicLong(0)
 
@@ -847,6 +850,7 @@ internal class ComicViewModel @Inject constructor(
 
     private companion object {
         const val MAX_OPEN_PAGE_DECODERS = 4
+        const val PAGE_CACHE_BYTES = 24 * 1024 * 1024
         const val TILE_RECYCLE_DELAY_MS = 1_000L
     }
 }
