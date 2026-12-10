@@ -127,7 +127,7 @@ class TranslationCache @Inject constructor(
                 digest.update(part.toByteArray(Charsets.UTF_8))
                 digest.update(0)
             }
-            feed("llm-v2")
+            feed("llm-v3")
             feed(provider.name)
             if (provider == LlmProvider.Custom) {
                 feed(endpointUrl.trim())
@@ -143,6 +143,7 @@ class TranslationCache @Inject constructor(
             if (includeSurroundingContext) {
                 feed(request.precedingContext.joinToString("\n"))
                 feed(request.followingContext.joinToString("\n"))
+                feed(request.chapterPassage)
             }
             return digest.digest().joinToString("") { "%02x".format(it) }
         }

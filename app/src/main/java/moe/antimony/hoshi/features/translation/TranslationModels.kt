@@ -80,6 +80,8 @@ data class TranslationRequest(
     val precedingContext: List<String> = emptyList(),
     val followingContext: List<String> = emptyList(),
     val sourceLanguageId: String = "ja",
+    /** A wider, stable slice of the chapter for the AI (prompt-cache friendly). Empty when not available. */
+    val chapterPassage: String = "",
 )
 
 data class LlmTranslationResult(

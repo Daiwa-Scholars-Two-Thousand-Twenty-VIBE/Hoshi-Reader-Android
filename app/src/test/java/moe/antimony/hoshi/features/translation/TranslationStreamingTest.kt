@@ -365,12 +365,14 @@ class TranslationStreamingTest {
     @Test
     fun cancellingTheCallerStopsAStreamingRead() = runBlocking {
         val server = MockWebServer()
-        val body = sse(anthropicTextDelta("<translation>Slow")) + ": keep-alive\n\n".repeat(200)
+        // About 15 seconds of keep-alives after the first words. (MockWebServer also throttles reading the
+        // request, so the chunk must be large enough to take the request body in one go.)
+        val body = sse(anthropicTextDelta("<translation>Slow")) + ": keep-alive\n\n".repeat(20_000)
         server.enqueue(
             MockResponse()
                 .setHeader("Content-Type", "text/event-stream")
                 .setBody(body)
-                .throttleBody(16, 200, TimeUnit.MILLISECONDS),
+                .throttleBody(4096, 200, TimeUnit.MILLISECONDS),
         )
         server.start()
         try {

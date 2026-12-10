@@ -5,11 +5,23 @@ import moe.antimony.hoshi.features.tts.TtsSentence
 internal data class SurroundingSentenceContext(
     val preceding: List<String>,
     val following: List<String>,
+    /** The fixed chapter block around the sentence (see [TranslationContextExtractor.passageBlock]); may be empty. */
+    val passage: String = "",
 )
 
-/** Extracts up to [maxBefore] preceding and [maxAfter] following sentences around the tapped sentence. */
+/**
+ * Extracts up to [maxBefore] preceding and [maxAfter] following sentences around the tapped sentence,
+ * plus a wider chapter passage for the AI.
+ */
 internal object TranslationContextExtractor {
     private const val MAX_CONTEXT_SENTENCE_CHARS = 300
+
+    /**
+     * Target size of one passage block. Japanese runs about one token per character, so a block is
+     * roughly 1,000 to 2,000 tokens: above Claude's 512-token minimum for prompt caching on current
+     * models, and cheap to send.
+     */
+    internal const val PASSAGE_BLOCK_CHARS = 1800
 
     fun extract(
         chapterSentences: List<TtsSentence>,
@@ -30,7 +42,34 @@ internal object TranslationContextExtractor {
         val following = ((matchIndex + 1)..afterEnd)
             .map { chapterSentences[it].text.trim().take(MAX_CONTEXT_SENTENCE_CHARS) }
             .filter { it.isNotEmpty() }
-        return SurroundingSentenceContext(preceding = preceding, following = following)
+        val passage = passageBlock(chapterSentences, matchIndex)
+            .takeIf { it.size > preceding.size + following.size + 1 }
+            ?.joinToString("\n")
+            .orEmpty()
+        return SurroundingSentenceContext(preceding = preceding, following = following, passage = passage)
+    }
+
+    /**
+     * Splits the chapter into fixed blocks of about [PASSAGE_BLOCK_CHARS] characters, always from the
+     * chapter start, and returns the block holding [index]. Every sentence in the same block gets
+     * byte-identical passage text, which is what lets the provider reuse its prompt cache when the
+     * reader looks up several sentences on the same pages.
+     */
+    internal fun passageBlock(chapterSentences: List<TtsSentence>, index: Int): List<String> {
+        if (index !in chapterSentences.indices) return emptyList()
+        val texts = chapterSentences.map { it.text.trim().take(MAX_CONTEXT_SENTENCE_CHARS) }
+        var blockStart = 0
+        var blockChars = 0
+        for (i in texts.indices) {
+            val length = texts[i].length
+            if (i > blockStart && blockChars + length > PASSAGE_BLOCK_CHARS) {
+                if (index < i) return texts.subList(blockStart, i).filter { it.isNotEmpty() }
+                blockStart = i
+                blockChars = 0
+            }
+            blockChars += length
+        }
+        return texts.subList(blockStart, texts.size).filter { it.isNotEmpty() }
     }
 
     private fun findSentenceIndex(

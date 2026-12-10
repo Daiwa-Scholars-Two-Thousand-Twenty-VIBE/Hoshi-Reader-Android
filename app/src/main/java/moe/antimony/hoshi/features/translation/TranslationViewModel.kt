@@ -135,6 +135,7 @@ class TranslationViewModel @Inject constructor(
                     baseRequest.copy(
                         precedingContext = surrounding.preceding,
                         followingContext = surrounding.following,
+                        chapterPassage = surrounding.passage,
                     )
                 } catch (error: CancellationException) {
                     throw error
