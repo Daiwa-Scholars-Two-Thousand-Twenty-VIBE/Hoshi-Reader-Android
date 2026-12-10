@@ -75,9 +75,6 @@ sealed interface AppRoute : NavKey {
     ) : AppRoute
 
     @Serializable
-    data object ComicLibraryRoute : AppRoute
-
-    @Serializable
     data class ComicReaderRoute(
         val comicId: String,
     ) : AppRoute

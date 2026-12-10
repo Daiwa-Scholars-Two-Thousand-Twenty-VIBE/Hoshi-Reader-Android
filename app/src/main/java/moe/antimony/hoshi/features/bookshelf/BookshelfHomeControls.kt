@@ -21,7 +21,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.CollectionsBookmark
@@ -81,7 +80,6 @@ internal fun BookshelfHomeControls(
     onImportFiles: () -> Unit,
     onImportFolder: () -> Unit,
     onCreateShelf: (() -> Unit)?,
-    onOpenComics: (() -> Unit)? = null,
 ) {
     val toolsExpanded = expandedMenu == BookshelfFabMenu.Tools
     val addExpanded = expandedMenu == BookshelfFabMenu.Add
@@ -109,9 +107,6 @@ internal fun BookshelfHomeControls(
         endItems = {
             HoshiFabMenuItem(R.string.bookshelf_import_files, Icons.Rounded.FileOpen, addExpanded) { choose(onImportFiles) }
             HoshiFabMenuItem(R.string.bookshelf_import_folder, Icons.Rounded.FolderOpen, addExpanded) { choose(onImportFolder) }
-            if (onOpenComics != null) {
-                HoshiFabMenuItem(R.string.comic_library_menu_item, Icons.Rounded.AutoStories, addExpanded) { choose(onOpenComics) }
-            }
             if (hasLoadedBooks && onCreateShelf != null) {
                 HoshiFabMenuItem(R.string.bookshelf_new_shelf, Icons.Rounded.CreateNewFolder, addExpanded) { choose(onCreateShelf) }
             }

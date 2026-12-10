@@ -183,6 +183,10 @@ import moe.antimony.hoshi.features.sync.SyncDirection
 import moe.antimony.hoshi.features.sync.SyncMode
 import moe.antimony.hoshi.features.sync.SyncProvider
 import moe.antimony.hoshi.features.sync.SyncSettings
+import moe.antimony.hoshi.features.comic.ComicImportRouting // Shiori
+import moe.antimony.hoshi.features.comic.ComicShelfState // Shiori
+import moe.antimony.hoshi.features.comic.comicShelfSection // Shiori
+import moe.antimony.hoshi.features.comic.rememberComicShelfState // Shiori
 import moe.antimony.hoshi.importing.DirectoryImportContent
 import moe.antimony.hoshi.importing.ImportFileType
 import moe.antimony.hoshi.importing.MultipleFileImportContent
@@ -208,7 +212,7 @@ fun BookshelfView(
     pendingImportUri: Uri? = null,
     onPendingImportConsumed: () -> Unit = {},
     onOpenReader: (String, Boolean) -> Unit,
-    onOpenComics: (() -> Unit)? = null,
+    onOpenComic: ((String) -> Unit)? = null, // Shiori
     refreshKey: Int = 0,
     layoutSpec: MainShellLayoutSpec,
     modifier: Modifier = Modifier,
@@ -247,6 +251,7 @@ fun BookshelfView(
     var renameShelfCandidate by remember { mutableStateOf<BookShelf?>(null) }
     var deleteShelfCandidate by remember { mutableStateOf<BookShelf?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val shioriComics = onOpenComic?.let { rememberComicShelfState(it) } // Shiori: manga and PDFs on this shelf
 
     var importShelf by rememberSaveable { mutableStateOf<String?>(null) }
     val importer = rememberLauncherForActivityResult(MultipleFileImportContent()) { uris: List<Uri> ->
@@ -265,23 +270,26 @@ fun BookshelfView(
                 displayName = context.contentResolver.importDisplayName(uri),
             )
         }
-        booksViewModel.importBooks(imports, targetShelf)
+        booksViewModel.importBooks(shioriComics?.routeImports(imports) ?: imports, targetShelf) // Shiori: comics go to the comic library
     }
 
     val folderImporter = rememberLauncherForActivityResult(DirectoryImportContent()) { uri: Uri? ->
         val targetShelf = importShelf
         importShelf = null
         if (uri == null) return@rememberLauncherForActivityResult
-        booksViewModel.importBookFolderItems(targetShelf) {
-            withContext(Dispatchers.IO) {
-                folderScanner.scan(uri, ImportFileType.Epub).map { file ->
-                    BookImportItem(
-                        uri = file.key,
-                        displayName = file.displayName,
-                    )
+        val importEpubs = { // Shiori: upstream's EPUB folder import, unchanged
+            booksViewModel.importBookFolderItems(targetShelf) {
+                withContext(Dispatchers.IO) {
+                    folderScanner.scan(uri, ImportFileType.Epub).map { file ->
+                        BookImportItem(
+                            uri = file.key,
+                            displayName = file.displayName,
+                        )
+                    }
                 }
             }
         }
+        shioriComics?.routeFolder(uri, importEpubs) ?: importEpubs() // Shiori: comic folders go to the comic library
     }
 
     val epubExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/epub+zip")) { uri ->
@@ -293,7 +301,7 @@ fun BookshelfView(
 
     fun launchBookImporter(shelfName: String?) {
         importShelf = shelfName
-        importer.launch(ImportFileType.Epub.mimeTypes)
+        importer.launch(ImportFileType.Epub.mimeTypes + ComicImportRouting.pickerMimeTypes) // Shiori
     }
 
     fun launchBookFolderImporter(shelfName: String?) {
@@ -380,7 +388,7 @@ fun BookshelfView(
         onSetShelfBookOrder = booksViewModel::setShelfBookOrder,
         onImportFiles = ::launchBookImporter,
         onImportFolder = ::launchBookFolderImporter,
-        onOpenComics = onOpenComics,
+        shioriComics = shioriComics,
         onOpenBook = booksViewModel::openBook,
         onRefreshRemoteBooks = booksViewModel::refreshRemoteBooks,
         onImportRemoteBook = { entry ->
@@ -1051,7 +1059,7 @@ internal fun BooksTab(
     onSetShelfBookOrder: (BookShelf, List<String>?) -> Unit,
     onImportFiles: (String?) -> Unit,
     onImportFolder: (String?) -> Unit,
-    onOpenComics: (() -> Unit)? = null,
+    shioriComics: ComicShelfState? = null, // Shiori
     onOpenBook: (BookEntry) -> Unit,
     onRefreshRemoteBooks: () -> Unit,
     onImportRemoteBook: (RemoteBookEntry) -> Unit,
@@ -1116,7 +1124,8 @@ internal fun BooksTab(
     var removeSeriesKey by rememberSaveable { mutableStateOf<String?>(null) }
     var renameSeriesKey by rememberSaveable { mutableStateOf<String?>(null) }
     var resetOrderShelf by remember(openSectionKey) { mutableStateOf<BookShelf?>(null) }
-    val emptyLibrary = state.bookEntries.isEmpty() && state.remoteBookEntries.isEmpty() && home.shelves.isEmpty()
+    val emptyLibrary = state.bookEntries.isEmpty() && state.remoteBookEntries.isEmpty() && home.shelves.isEmpty() &&
+        shioriComics?.isEmpty != false // Shiori
     val fileTaskBlocked = state.blockingProgressMessage != null || state.isMarkingBooks
     val homeGridState = rememberLazyGridState()
     val searchGridState = rememberLazyGridState()
@@ -1516,6 +1525,8 @@ internal fun BooksTab(
                                 if (detail == null && !searching) {
                                     home.reading?.let { expandableBookSection(it) }
                                 }
+                                if (detail == null && shioriComics != null) comicShelfSection(shioriComics, layoutSpec, state.coverMode, listLayout, bookSpan, term, // Shiori
+                                    state.sortOption, state.sortReversed, enabled = !fileTaskBlocked && !state.isSelecting)
                                 if (detail == null && visibleShelfCards.isNotEmpty()) {
                                     item(key = "header:custom-shelves", span = { GridItemSpan(maxLineSpan) }) {
                                         BookshelfSectionHeader(
@@ -1645,7 +1656,6 @@ internal fun BooksTab(
                         onImportFiles = { onImportFiles(openedSection?.shelfName) },
                         onImportFolder = { onImportFolder(openedSection?.shelfName) },
                         onCreateShelf = onCreateShelf.takeIf { openedSection == null },
-                        onOpenComics = onOpenComics,
                     )
                 }
                 if (state.isSelecting && !fileTaskBlocked) {

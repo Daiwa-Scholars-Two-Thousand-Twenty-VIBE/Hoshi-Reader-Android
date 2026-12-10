@@ -43,7 +43,6 @@ import moe.antimony.hoshi.features.bookshelf.BookshelfView
 import moe.antimony.hoshi.features.bookshelf.MainTab
 import moe.antimony.hoshi.features.bookshelf.SettingsDestination
 import moe.antimony.hoshi.features.bookshelf.SettingsTab
-import moe.antimony.hoshi.features.comic.ComicLibraryScreen
 import moe.antimony.hoshi.features.comic.ComicReaderScreen
 import moe.antimony.hoshi.features.diagnostics.DiagnosticsView
 import moe.antimony.hoshi.features.diagnostics.DiagnosticsRecordKind
@@ -235,9 +234,10 @@ fun AppShell(
         booksBackStack.openReaderRoute(bookId, skipSyncOnOpen)
     }
 
-    fun openComicLibrary() { // Shiori
+    fun openComic(comicId: String) { // Shiori
         selectedTab = MainTab.Books
-        if (booksBackStack.lastOrNull() != AppRoute.ComicLibraryRoute) booksBackStack.add(AppRoute.ComicLibraryRoute)
+        val target = AppRoute.ComicReaderRoute(comicId)
+        if (booksBackStack.lastOrNull() != target) booksBackStack.add(target)
     }
 
     fun returnToSasayakiReader(bookId: String) {
@@ -287,7 +287,7 @@ fun AppShell(
                     readerSettings = currentReaderSettings,
                     onReaderSettingsChange = currentOnReaderSettingsChange,
                     onOpenReader = ::openReader,
-                    onOpenComics = ::openComicLibrary,
+                    onOpenComic = ::openComic,
                     bookshelfRefreshKey = bookshelfRefreshKey,
                     dictionaryFocusRequestKey = dictionaryFocusRequestKey,
                 )
@@ -407,16 +407,6 @@ fun AppShell(
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
-                AppRoute.ComicLibraryRoute -> ComicLibraryScreen(
-                    onOpenComic = { comicId ->
-                        val target = AppRoute.ComicReaderRoute(comicId)
-                        if (booksBackStack.lastOrNull() != target) {
-                            booksBackStack.add(target)
-                        }
-                    },
-                    onClose = ::popRoute,
-                    modifier = Modifier.fillMaxSize(),
-                )
                 is AppRoute.ComicReaderRoute -> ComicReaderScreen(
                     comicId = route.comicId,
                     onClose = ::popRoute,
@@ -430,7 +420,7 @@ fun AppShell(
                     readerSettings = currentReaderSettings,
                     onReaderSettingsChange = currentOnReaderSettingsChange,
                     onOpenReader = ::openReader,
-                    onOpenComics = ::openComicLibrary,
+                    onOpenComic = ::openComic,
                     bookshelfRefreshKey = bookshelfRefreshKey,
                     dictionaryFocusRequestKey = dictionaryFocusRequestKey,
                 )
@@ -523,7 +513,7 @@ private fun TopLevelRouteContent(
     readerSettings: ReaderSettings,
     onReaderSettingsChange: ((ReaderSettings) -> ReaderSettings) -> Unit,
     onOpenReader: (String, Boolean) -> Unit,
-    onOpenComics: (() -> Unit)? = null,
+    onOpenComic: ((String) -> Unit)? = null,
     bookshelfRefreshKey: Int,
     dictionaryFocusRequestKey: Int,
     pendingDictionaryLookupRequest: PendingDictionaryLookupRequest? = null,
@@ -540,7 +530,7 @@ private fun TopLevelRouteContent(
             pendingImportUri = pendingImportUri,
             onPendingImportConsumed = onPendingImportConsumed,
             onOpenReader = onOpenReader,
-            onOpenComics = onOpenComics,
+            onOpenComic = onOpenComic,
             refreshKey = bookshelfRefreshKey,
             layoutSpec = layoutSpec,
             modifier = Modifier.fillMaxSize(),
@@ -678,7 +668,7 @@ private fun AppRoute.toMainTab(): MainTab = when (this) {
     AppRoute.DictionaryRoute -> MainTab.Dictionary
     AppRoute.StatisticsRoute, AppRoute.StatisticsSettingsRoute, is AppRoute.StatisticsBookRoute -> MainTab.Statistics
     AppRoute.SettingsRoute -> MainTab.Settings
-    is AppRoute.ReaderRoute, AppRoute.ComicLibraryRoute, is AppRoute.ComicReaderRoute -> MainTab.Books
+    is AppRoute.ReaderRoute, is AppRoute.ComicReaderRoute -> MainTab.Books
     is AppRoute.SettingsDetailRoute, is AppRoute.DiagnosticsRecordsRoute,
     AppRoute.SyncSettingsRoute, AppRoute.SyncQueueRoute -> MainTab.Settings
     AppRoute.AnkiConnectRoute, AppRoute.AnkiQueueRoute -> MainTab.Settings

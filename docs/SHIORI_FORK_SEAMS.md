@@ -43,10 +43,10 @@ Resolve conflicts by taking upstream's version and re-adding the Shiori hook.
 | `build.gradle.kts` (root) | `id("androidx.baselineprofile") version "1.5.0" apply false` |
 | `res/values*/strings.xml` | `app_name` = Shiori; `about_update_check_github` says Shiori |
 | `res/drawable/ic_launcher_*.xml`, `ic_stat_hoshi.xml` | 栞 icon |
-| `navigation/AppRoute.kt` | `ComicLibraryRoute`, `ComicReaderRoute` (sealed interface, cannot live elsewhere) |
-| `navigation/AppShell.kt` | `openComicLibrary()`, the two comic routes, `onOpenComics` pass-through, Shiori issue URL |
-| `navigation/MainShellSceneDecorator.kt` | Comic routes count as Books tab |
-| `features/bookshelf/BookshelfView.kt`, `BookshelfHomeControls.kt` | `onOpenComics` parameter and the "Open Manga & PDFs" menu item |
+| `navigation/AppRoute.kt` | `ComicReaderRoute` (sealed interface, cannot live elsewhere) |
+| `navigation/AppShell.kt` | `openComic()`, the comic reader route, `onOpenComic` pass-through, Shiori issue URL |
+| `navigation/MainShellSceneDecorator.kt` | The comic reader route counts as Books tab |
+| `features/bookshelf/BookshelfView.kt` | One library (about 25 lines, all marked `// Shiori`): `onOpenComic` parameter, `rememberComicShelfState`, the "Manga & PDFs" shelf line in the home grid, `emptyLibrary` also checks comics, the file and folder importers route comic picks through `ComicShelfState` (the folder importer's EPUB call is wrapped in an `importEpubs` lambda), and the picker MIME types add `ComicImportRouting.pickerMimeTypes`. Logic lives in `features/comic/ComicShelf*.kt` and `ComicImportRouting.kt` |
 | `features/settings/AdvancedSettingsView.kt` | Sentence Translation settings row and destination |
 | `features/reader/ReaderWebView.kt` | Translation view model, `TranslateSentence` bridge message, translation sheet (its callbacks, including `onRevealTranslation` for "Try first") |
 | `features/reader/ReaderLookupPopupBridge.kt`, `ReaderLookupPopupLayer.kt` | `translateVisible` / `translateAvailable` flags, `translateSentence` message |
