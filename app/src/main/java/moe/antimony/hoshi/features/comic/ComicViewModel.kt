@@ -12,6 +12,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -48,6 +49,22 @@ data class ComicLookupSheetState(
     val cropRegion: ComicRegionRect? = null,
 )
 
+/** A part of one page decoded at zoom resolution, drawn over the base page. */
+data class ComicSharpTile(
+    val pageIndex: Int,
+    val region: ComicRegionRect,
+    val bitmap: Bitmap,
+)
+
+/** Which part of a page is on screen and how large the page is drawn, for sharp zoom. */
+internal data class ComicTileRequest(
+    val pageIndex: Int,
+    val visible: ComicRegionRect,
+    val pageDisplayWidth: Float,
+    val pageDisplayHeight: Float,
+    val zoom: Float,
+)
+
 data class ComicReaderUiState(
     val book: ComicBookEntry? = null,
     val currentPage: Int = 0,
@@ -59,6 +76,7 @@ data class ComicReaderUiState(
     val ocrSelectionMode: Boolean = false,
     val chromeVisible: Boolean = false,
     val lookupSheet: ComicLookupSheetState? = null,
+    val sharpTiles: List<ComicSharpTile> = emptyList(),
 )
 
 @HiltViewModel
@@ -101,6 +119,9 @@ internal class ComicViewModel @Inject constructor(
     private var wordLookupJob: Job? = null
     private var aiTranslateJob: Job? = null
     private var visionJob: Job? = null
+    private var tileJob: Job? = null
+    private val tileGeneration = AtomicLong(0)
+    private var decoderPool: ComicPageDecoderPool<ComicPageDecoder>? = null
 
     init {
         refreshLibrary()
@@ -200,6 +221,9 @@ internal class ComicViewModel @Inject constructor(
             if (pageLoadGeneration.get() != gen) return@launch
             activeMokuro = mokuro
             activeCbzEntries = entries
+            decoderPool = ComicPageDecoderPool(maxOpen = MAX_OPEN_PAGE_DECODERS) { pageIndex ->
+                comicRepository.openPageDecoder(entry, pageIndex)
+            }
             _readerState.value = ComicReaderUiState(
                 book = entry,
                 currentPage = entry.currentPage,
@@ -220,6 +244,11 @@ internal class ComicViewModel @Inject constructor(
         wordLookupJob?.cancel()
         aiTranslateJob?.cancel()
         visionJob?.cancel()
+        tileJob?.cancel()
+        tileGeneration.incrementAndGet()
+        retireTiles(_readerState.value.sharpTiles)
+        decoderPool?.let { pool -> viewModelScope.launch { pool.closeAll() } }
+        decoderPool = null
         pageCache.evictAll()
         activeMokuro = null
         activeCbzEntries = emptyList()
@@ -489,10 +518,86 @@ internal class ComicViewModel @Inject constructor(
         _readerState.update { it.copy(lookupSheet = null) }
     }
 
+    /**
+     * Decodes the visible part of each page at zoom resolution (debounced by the screen). Tiles that
+     * already cover the view sharply enough are kept, so small pans cost nothing.
+     */
+    internal fun requestSharpTiles(requests: List<ComicTileRequest>) {
+        val pool = decoderPool ?: return
+        if (requests.isEmpty()) {
+            clearSharpTiles()
+            return
+        }
+        tileJob?.cancel()
+        val gen = tileGeneration.incrementAndGet()
+        val current = _readerState.value.sharpTiles
+        tileJob = viewModelScope.launch {
+            val next = mutableListOf<ComicSharpTile>()
+            for (request in requests) {
+                val decoder = pool.get(request.pageIndex) ?: continue
+                val neededPx = request.pageDisplayWidth * request.zoom
+                val existing = current.firstOrNull { it.pageIndex == request.pageIndex && !it.bitmap.isRecycled }
+                if (existing != null && ComicSharpZoom.tileCovers(
+                        tileRegion = existing.region,
+                        tilePixelWidth = existing.bitmap.width,
+                        visible = request.visible,
+                        neededPixelsPerPageWidth = neededPx,
+                        sourcePixelsPerPageWidth = decoder.sourceWidth,
+                    )
+                ) {
+                    next += existing
+                    continue
+                }
+                val region = ComicSharpZoom.expand(request.visible, ComicSharpZoom.MARGIN_FRACTION)
+                val size = ComicSharpZoom.tileSize(
+                    region = region,
+                    pageDisplayWidth = request.pageDisplayWidth,
+                    pageDisplayHeight = request.pageDisplayHeight,
+                    zoom = request.zoom,
+                    sourceWidth = decoder.sourceWidth,
+                    sourceHeight = decoder.sourceHeight,
+                ) ?: continue
+                val bitmap = withContext(Dispatchers.IO) {
+                    decoder.decodeRegion(region, size.width, size.height)
+                } ?: continue
+                if (tileGeneration.get() != gen) {
+                    bitmap.recycle()
+                    next.filter { tile -> current.none { it === tile } }.forEach { it.bitmap.recycle() }
+                    return@launch
+                }
+                next += ComicSharpTile(request.pageIndex, region, bitmap)
+            }
+            if (tileGeneration.get() != gen) return@launch
+            val previous = _readerState.value.sharpTiles
+            if (previous.size == next.size && previous.zip(next).all { (a, b) -> a === b }) return@launch
+            _readerState.update { it.copy(sharpTiles = next) }
+            retireTiles(previous.filter { old -> next.none { it === old } })
+        }
+    }
+
+    internal fun clearSharpTiles() {
+        tileJob?.cancel()
+        tileGeneration.incrementAndGet()
+        val previous = _readerState.value.sharpTiles
+        if (previous.isEmpty()) return
+        _readerState.update { it.copy(sharpTiles = emptyList()) }
+        retireTiles(previous)
+    }
+
+    /** Recycles tiles once Compose has surely drawn the frame that no longer shows them. */
+    private fun retireTiles(tiles: List<ComicSharpTile>) {
+        if (tiles.isEmpty()) return
+        viewModelScope.launch {
+            delay(TILE_RECYCLE_DELAY_MS)
+            tiles.forEach { if (!it.bitmap.isRecycled) it.bitmap.recycle() }
+        }
+    }
+
     private fun loadPage(book: ComicBookEntry, pageIndex: Int) {
         val gen = pageLoadGeneration.incrementAndGet()
         pageJob?.cancel()
         prefetchJob?.cancel()
+        clearSharpTiles()
         val mPage = activeMokuro?.let { MokuroParser.findPage(it, pageIndex, activeCbzEntries.getOrNull(pageIndex)) }
         val cached = pageCache.get(pageIndex)
         if (cached != null && !cached.isRecycled) {
@@ -738,5 +843,10 @@ internal class ComicViewModel @Inject constructor(
     override fun onCleared() {
         pageCache.evictAll()
         super.onCleared()
+    }
+
+    private companion object {
+        const val MAX_OPEN_PAGE_DECODERS = 4
+        const val TILE_RECYCLE_DELAY_MS = 1_000L
     }
 }

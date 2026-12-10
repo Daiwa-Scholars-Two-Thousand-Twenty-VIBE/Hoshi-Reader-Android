@@ -7,7 +7,6 @@ import android.content.Intent
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -69,11 +68,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -88,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.features.dictionary.ProcessTextLookupActivity
 import moe.antimony.hoshi.features.reader.ReaderBottomPanel
@@ -195,6 +193,37 @@ internal fun ComicReaderScreen(
                     }
                 }
 
+                // Sharp zoom: once the gesture settles, decode the visible part at screen resolution.
+                LaunchedEffect(bitmap, zoom, pan, imageBounds, state.currentPage) {
+                    val base = bitmap
+                    if (base == null || base.isRecycled ||
+                        !ComicSharpZoom.needsSharpTile(zoom, base.width, imageBounds.width)
+                    ) {
+                        viewModel.clearSharpTiles()
+                        return@LaunchedEffect
+                    }
+                    delay(ComicSharpZoom.DEBOUNCE_MS)
+                    val visible = ComicSharpZoom.visibleRegion(
+                        imageBounds = imageBounds,
+                        containerWidth = containerWidthPx,
+                        containerHeight = containerHeightPx,
+                        zoom = zoom,
+                        panX = pan.x,
+                        panY = pan.y,
+                    ) ?: return@LaunchedEffect
+                    viewModel.requestSharpTiles(
+                        listOf(
+                            ComicTileRequest(
+                                pageIndex = state.currentPage,
+                                visible = visible,
+                                pageDisplayWidth = imageBounds.width,
+                                pageDisplayHeight = imageBounds.height,
+                                zoom = zoom,
+                            ),
+                        ),
+                    )
+                }
+
                 // Main page canvas
                 Box(
                     modifier = Modifier
@@ -246,7 +275,6 @@ internal fun ComicReaderScreen(
                             ReaderSheetErrorMessage(state.pageError ?: "")
                         }
                     } else if (bitmap != null && !bitmap.isRecycled) {
-                        val imageBitmap = remember(bitmap) { bitmap.asImageBitmap() }
                         val drawnWidthDp = with(density) { imageBounds.width.toDp() }
                         val drawnHeightDp = with(density) { imageBounds.height.toDp() }
                         Box(
@@ -259,10 +287,9 @@ internal fun ComicReaderScreen(
                                     translationY = pan.y,
                                 ),
                         ) {
-                            Image(
-                                bitmap = imageBitmap,
-                                contentDescription = null,
-                                contentScale = ContentScale.FillBounds,
+                            ComicPageCanvas(
+                                bitmap = bitmap,
+                                tiles = state.sharpTiles.filter { it.pageIndex == state.currentPage },
                                 modifier = Modifier.fillMaxSize(),
                             )
                             // Mokuro interactive speech-bubble overlays stay locked to the page across pan and zoom.

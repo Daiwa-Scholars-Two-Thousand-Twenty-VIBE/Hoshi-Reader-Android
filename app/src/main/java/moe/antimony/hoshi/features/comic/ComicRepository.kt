@@ -31,6 +31,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import moe.antimony.hoshi.di.CacheDir
 import moe.antimony.hoshi.di.FilesDir
 import moe.antimony.hoshi.di.IoDispatcher
 
@@ -38,12 +39,15 @@ import moe.antimony.hoshi.di.IoDispatcher
 class ComicRepository @Inject constructor(
     @param:FilesDir private val filesDir: File,
     @param:IoDispatcher private val io: CoroutineDispatcher,
+    @param:CacheDir private val cacheDir: File = File(filesDir.parentFile ?: filesDir, "cache"),
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
     }
     private val indexMutex = Mutex()
+    private val pageFileMutex = Mutex()
+    private val pageFilesRoot: File get() = File(cacheDir, "comic-pages")
     private val comicsRoot: File get() = File(filesDir, "Comics")
     private val indexFile: File get() = File(comicsRoot, "comics_index.json")
 
@@ -444,15 +448,11 @@ class ComicRepository @Inject constructor(
         val file = bookFile(entry)
         when (entry.format) {
             ComicFormat.Cbz -> {
-                require(file.isFile) { "Book file is missing." }
-                openZipFile(file).use { zip ->
-                    val names = sortedCbzImageEntries(zip)
-                    val targetName = names.getOrNull(pageIndex)
-                        ?: throw IndexOutOfBoundsException("Page $pageIndex out of bounds (${names.size}).")
-                    val bytes = zip.getInputStream(zip.getEntry(targetName)).use { it.readBytes() }
-                    decodeScaledBitmap(bytes, maxEdgePx)
-                        ?: throw IllegalStateException("Could not decode page image $targetName.")
-                }
+                // Decode from a small extracted file, not a byte array of the whole entry; the same
+                // file feeds BitmapRegionDecoder for sharp zoom and OCR crops.
+                val pageFile = extractCbzPage(entry, pageIndex)
+                decodeScaledBitmapFile(pageFile, maxEdgePx)
+                    ?: throw IllegalStateException("Could not decode page image ${pageFile.name}.")
             }
             ComicFormat.Pdf -> {
                 require(file.isFile) { "Book file is missing." }
@@ -474,6 +474,69 @@ class ComicRepository @Inject constructor(
                     ?: throw IllegalStateException("Could not decode page image ${target.name}.")
             }
         }
+    }
+
+    /**
+     * Opens a decoder for any region of one page, or null when the page format cannot be region
+     * decoded (for example BMP). The caller owns the decoder and must close it.
+     */
+    internal suspend fun openPageDecoder(entry: ComicBookEntry, pageIndex: Int): ComicPageDecoder? = withContext(io) {
+        try {
+            val file = bookFile(entry)
+            when (entry.format) {
+                ComicFormat.Cbz -> ImageFileRegionDecoder.open(extractCbzPage(entry, pageIndex))
+                ComicFormat.ImageFolder -> {
+                    if (!file.isDirectory) return@withContext null
+                    sortedImageFolderFiles(file).getOrNull(pageIndex)?.let(ImageFileRegionDecoder::open)
+                }
+                ComicFormat.Pdf -> PdfPageRegionDecoder.open(file, pageIndex)
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Extracts one CBZ page to the cache so it can be decoded from a file. Only the open book's
+     * pages are kept, and at most [MAX_CACHED_PAGE_FILES] of them.
+     */
+    private suspend fun extractCbzPage(entry: ComicBookEntry, pageIndex: Int): File = pageFileMutex.withLock {
+        val archive = bookFile(entry)
+        require(archive.isFile) { "Book file is missing." }
+        val bookPagesDir = File(pageFilesRoot, entry.id)
+        pageFilesRoot.listFiles()?.forEach { if (it.name != entry.id) it.deleteRecursively() }
+        bookPagesDir.mkdirs()
+        val existing = bookPagesDir.listFiles()?.firstOrNull {
+            it.name.substringBefore('.') == pageIndex.toString() && !it.name.endsWith(".tmp") && it.length() > 0
+        }
+        if (existing != null) {
+            existing.setLastModified(System.currentTimeMillis())
+            return@withLock existing
+        }
+        val target = openZipFile(archive).use { zip ->
+            val names = sortedCbzImageEntries(zip)
+            val targetName = names.getOrNull(pageIndex)
+                ?: throw IndexOutOfBoundsException("Page $pageIndex out of bounds (${names.size}).")
+            val ext = targetName.substringAfterLast('.', "img").lowercase(Locale.ROOT)
+            val out = File(bookPagesDir, "$pageIndex.$ext")
+            val tmp = File(bookPagesDir, "$pageIndex.$ext.tmp")
+            zip.getInputStream(zip.getEntry(targetName)).use { input ->
+                FileOutputStream(tmp).use { output -> input.copyTo(output, bufferSize = 64 * 1024) }
+            }
+            if (!tmp.renameTo(out)) {
+                tmp.copyTo(out, overwrite = true)
+                tmp.delete()
+            }
+            out
+        }
+        bookPagesDir.listFiles()
+            ?.filter { it.isFile && it != target }
+            ?.sortedByDescending { it.lastModified() }
+            ?.drop(MAX_CACHED_PAGE_FILES - 1)
+            ?.forEach { it.delete() }
+        target
     }
 
     /** Crops a normalized [region] at high resolution for crisp Japanese OCR. */
@@ -545,6 +608,7 @@ class ComicRepository @Inject constructor(
             val updated = _books.value.filterNot { it.id == comicId }
             saveIndexLocked(updated)
             bookDir(comicId).deleteRecursively()
+            File(pageFilesRoot, comicId).deleteRecursively()
         }
     }
 
@@ -657,6 +721,7 @@ class ComicRepository @Inject constructor(
         private const val MAX_COVER_EDGE_PX = 512
         private const val DEFAULT_PAGE_MAX_EDGE_PX = 1800
         private const val OCR_PAGE_MAX_EDGE_PX = 2800
+        private const val MAX_CACHED_PAGE_FILES = 8
 
         private val IMAGE_EXTENSIONS = ComicFolderImportPlanner.IMAGE_EXTENSIONS
 
