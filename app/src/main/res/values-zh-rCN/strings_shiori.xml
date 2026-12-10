@@ -95,4 +95,11 @@
     <string name="comic_eink_full_refresh_never">从不</string>
     <string name="comic_eink_fast_page_turns">快速翻页</string>
     <string name="comic_eink_fast_page_turns_hint">先用快速刷新显示下一页，再重绘其灰度。</string>
+    <string name="comic_layout_section">布局</string>
+    <string name="comic_layout_spreads">横屏时双页显示</string>
+    <string name="comic_layout_spreads_hint">按本书的阅读方向并排显示对开页。宽页单独显示。</string>
+    <string name="comic_layout_auto_crop">裁剪白边</string>
+    <string name="comic_layout_auto_crop_hint">去掉页面空白边缘，让画面和文字更大。</string>
+    <string name="comic_layout_tap_zones">点击边缘翻页</string>
+    <string name="comic_layout_tap_zones_hint">滑动、翻页键和音量键始终遵循 Hoshi 的阅读器设置。</string>
 </resources>

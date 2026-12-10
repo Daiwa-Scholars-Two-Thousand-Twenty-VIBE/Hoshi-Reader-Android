@@ -95,4 +95,11 @@
     <string name="comic_eink_full_refresh_never">Never</string>
     <string name="comic_eink_fast_page_turns">Fast page turns</string>
     <string name="comic_eink_fast_page_turns_hint">Show the next page with the fast refresh first, then redraw its grey tones.</string>
+    <string name="comic_layout_section">Layout</string>
+    <string name="comic_layout_spreads">Two-page spreads in landscape</string>
+    <string name="comic_layout_spreads_hint">Shows facing pages side by side, in the book\'s reading direction. Wide pages stay alone.</string>
+    <string name="comic_layout_auto_crop">Crop white margins</string>
+    <string name="comic_layout_auto_crop_hint">Trims blank page edges so the art and text are bigger.</string>
+    <string name="comic_layout_tap_zones">Tap edges to turn pages</string>
+    <string name="comic_layout_tap_zones_hint">Swipes, page keys and volume keys follow Hoshi\'s reader settings either way.</string>
 </resources>

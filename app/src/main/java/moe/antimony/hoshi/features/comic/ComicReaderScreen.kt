@@ -89,6 +89,8 @@ import kotlinx.coroutines.delay
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.features.dictionary.ProcessTextLookupActivity
 import moe.antimony.hoshi.features.reader.ReaderBottomPanel
+import moe.antimony.hoshi.features.reader.ReaderNavigationDirection
+import moe.antimony.hoshi.features.reader.ReaderPageSwipeThresholdDefaultPx
 import moe.antimony.hoshi.features.reader.ReaderSheetCard
 import moe.antimony.hoshi.features.reader.ReaderSheetErrorMessage
 import moe.antimony.hoshi.features.reader.ReaderSheetTheme
@@ -112,9 +114,10 @@ internal fun ComicReaderScreen(
     val state by viewModel.readerState.collectAsStateWithLifecycle()
     val translationSettings by viewModel.translationSettings.collectAsStateWithLifecycle()
     val comicSettings by viewModel.comicSettings.collectAsStateWithLifecycle()
+    val hoshiSettings by viewModel.hoshiReaderSettings.collectAsStateWithLifecycle()
     val eink = rememberComicEinkRefresh(
         settings = comicSettings,
-        shownPage = state.currentPage.takeIf { state.pageBitmap != null },
+        shownPage = state.currentPage.takeIf { state.pages.isNotEmpty() },
     )
     val turnNext = {
         eink.beforePageTurn()
@@ -124,7 +127,11 @@ internal fun ComicReaderScreen(
         eink.beforePageTurn()
         viewModel.previousPage()
     }
+    val turn: (ReaderNavigationDirection) -> Unit = { direction ->
+        if (direction == ReaderNavigationDirection.Forward) turnNext() else turnPrevious()
+    }
     val currentState by rememberUpdatedState(state)
+    val currentHoshiSettings by rememberUpdatedState(hoshiSettings)
 
     LaunchedEffect(comicId) {
         viewModel.openBook(comicId)
@@ -137,23 +144,15 @@ internal fun ComicReaderScreen(
         }
     }
 
-        // Wire Boox physical page-turn and volume keys cleanly.
+    // Page keys (Boox page buttons) and volume keys, with Hoshi's EPUB reader settings.
     DisposableEffect(onReaderKeyEventHandlerChange) {
         onReaderKeyEventHandlerChange { event ->
             if (currentState.lookupSheet != null || currentState.ocrSelectionMode || currentState.displaySheetVisible) {
                 return@onReaderKeyEventHandlerChange false
             }
-            when (event.keyCode) {
-                KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_VOLUME_DOWN -> {
-                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) turnNext()
-                    true
-                }
-                KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_VOLUME_UP -> {
-                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) turnPrevious()
-                    true
-                }
-                else -> false
-            }
+            val result = comicKeyResult(event.keyCode, event.action, event.repeatCount, currentHoshiSettings)
+            result.direction?.let(turn)
+            result.consumed
         }
         onDispose { onReaderKeyEventHandlerChange(null) }
     }
@@ -173,7 +172,14 @@ internal fun ComicReaderScreen(
     var dragEnd by remember(state.currentPage, state.ocrSelectionMode) { mutableStateOf<Offset?>(null) }
 
     val book = state.book
-    val bitmap = state.pageBitmap
+    val shownPages = state.pages
+    val rightToLeft = book?.readingDirection != ComicReadingDirection.Ltr
+    val layout = remember(shownPages, rightToLeft) {
+        ComicPageLayout.build(
+            shownPages.map { ComicLayoutPage(it.pageIndex, it.bitmap.width, it.bitmap.height, it.crop) },
+            rightToLeft,
+        )
+    }
     val density = LocalDensity.current
     val eInkMode = LocalHoshiEInkMode.current
     val overlayOutline = comicOverlayOutlineColor()
@@ -189,13 +195,18 @@ internal fun ComicReaderScreen(
                     val containerWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
                     val containerHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
 
-                    val imageBounds = remember(bitmap, containerWidthPx, containerHeightPx, book?.fitMode) {
-                        if (bitmap == null || bitmap.width <= 0 || bitmap.height <= 0) {
+                    // Two-page spreads whenever the screen is wider than tall.
+                    val wantSpreads = comicSettings.twoPageSpreads && containerWidthPx > containerHeightPx
+                    LaunchedEffect(wantSpreads) { viewModel.setSpreadMode(wantSpreads) }
+
+                    // The laid-out content (one page or a spread, after auto-crop) as one image.
+                    val imageBounds = remember(layout, containerWidthPx, containerHeightPx, book?.fitMode) {
+                        if (layout.slots.isEmpty()) {
                             ImageDisplayRect(0f, 0f, containerWidthPx, containerHeightPx)
                         } else {
                             computeImageDisplayRect(
-                                imageWidth = bitmap.width.toFloat(),
-                                imageHeight = bitmap.height.toFloat(),
+                                imageWidth = layout.aspectRatio,
+                                imageHeight = 1f,
                                 containerWidth = containerWidthPx,
                                 containerHeight = containerHeightPx,
                                 fitWidth = book?.fitMode == ComicFitMode.FitWidth,
@@ -212,41 +223,46 @@ internal fun ComicReaderScreen(
                     }
 
                     // Sharp zoom: once the gesture settles, decode the visible part at screen resolution.
-                    LaunchedEffect(bitmap, zoom, pan, imageBounds, state.currentPage) {
-                        val base = bitmap
-                        if (base == null || base.isRecycled ||
-                            !ComicSharpZoom.needsSharpTile(zoom, base.width, imageBounds.width)
-                        ) {
-                            viewModel.clearSharpTiles()
-                            return@LaunchedEffect
-                        }
-                        delay(ComicSharpZoom.DEBOUNCE_MS)
-                        val visible = ComicSharpZoom.visibleRegion(
+                    LaunchedEffect(layout, zoom, pan, imageBounds) {
+                        val requests = sharpTileRequests(
+                            layout = layout,
+                            pages = shownPages,
                             imageBounds = imageBounds,
                             containerWidth = containerWidthPx,
                             containerHeight = containerHeightPx,
                             zoom = zoom,
-                            panX = pan.x,
-                            panY = pan.y,
-                        ) ?: return@LaunchedEffect
-                        viewModel.requestSharpTiles(
-                            listOf(
-                                ComicTileRequest(
-                                    pageIndex = state.currentPage,
-                                    visible = visible,
-                                    pageDisplayWidth = imageBounds.width,
-                                    pageDisplayHeight = imageBounds.height,
-                                    zoom = zoom,
-                                ),
-                            ),
+                            pan = pan,
                         )
+                        if (requests.isEmpty()) {
+                            viewModel.clearSharpTiles()
+                            return@LaunchedEffect
+                        }
+                        delay(ComicSharpZoom.DEBOUNCE_MS)
+                        viewModel.requestSharpTiles(requests)
                     }
 
                     // Main page canvas
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .pointerInput(state.ocrSelectionMode, book?.readingDirection, zoom, imageBounds) {
+                            .pointerInput(
+                                state.ocrSelectionMode,
+                                zoom <= 1.02f,
+                                rightToLeft,
+                                hoshiSettings?.pageSwipeThresholdPx,
+                            ) {
+                                if (state.ocrSelectionMode || zoom > 1.02f) return@pointerInput
+                                detectComicPageSwipes(
+                                    thresholdPx = (hoshiSettings?.pageSwipeThresholdPx ?: ReaderPageSwipeThresholdDefaultPx).toFloat(),
+                                ) { swipe -> turn(comicSwipeDirection(swipe, rightToLeft)) }
+                            }
+                            .pointerInput(
+                                state.ocrSelectionMode,
+                                rightToLeft,
+                                zoom,
+                                imageBounds,
+                                comicSettings.tapZonesTurnPages,
+                            ) {
                                 if (state.ocrSelectionMode) return@pointerInput
                                 detectTapGestures(
                                     onDoubleTap = {
@@ -264,12 +280,9 @@ internal fun ComicReaderScreen(
                                             return@detectTapGestures
                                         }
                                         val fractionX = offset.x / size.width.coerceAtLeast(1)
-                                        val isRtl = book?.readingDirection != ComicReadingDirection.Ltr
-                                        when {
-                                            fractionX < 0.28f -> if (isRtl) turnNext() else turnPrevious()
-                                            fractionX > 0.72f -> if (isRtl) turnPrevious() else turnNext()
-                                            else -> viewModel.toggleChrome()
-                                        }
+                                        val edge = comicTapZoneDirection(fractionX, rightToLeft)
+                                            .takeIf { comicSettings.tapZonesTurnPages }
+                                        if (edge != null) turn(edge) else viewModel.toggleChrome()
                                     },
                                 )
                             }
@@ -293,7 +306,7 @@ internal fun ComicReaderScreen(
                             Box(Modifier.padding(24.dp)) {
                                 ReaderSheetErrorMessage(state.pageError ?: "")
                             }
-                        } else if (bitmap != null && !bitmap.isRecycled) {
+                        } else if (layout.slots.isNotEmpty()) {
                             val drawnWidthDp = with(density) { imageBounds.width.toDp() }
                             val drawnHeightDp = with(density) { imageBounds.height.toDp() }
                             Box(
@@ -307,30 +320,36 @@ internal fun ComicReaderScreen(
                                     ),
                             ) {
                                 ComicPageCanvas(
-                                    bitmap = bitmap,
-                                    tiles = state.sharpTiles.filter { it.pageIndex == state.currentPage },
+                                    layout = layout,
+                                    pages = shownPages,
+                                    tiles = state.sharpTiles,
                                     modifier = Modifier.fillMaxSize(),
                                     contrast = state.pageTone.contrast,
                                 )
-                                // Mokuro interactive speech-bubble overlays stay locked to the page across pan and zoom.
-                                val mokuroPage = state.mokuroPage
-                                if (mokuroPage != null && state.showMokuroOverlays && !state.ocrSelectionMode) {
-                                    val imgW = if (mokuroPage.imgWidth > 0) mokuroPage.imgWidth else bitmap.width
-                                    val imgH = if (mokuroPage.imgHeight > 0) mokuroPage.imgHeight else bitmap.height
-                                    mokuroPage.blocks.forEachIndexed { idx, block ->
-                                        val rect = block.normalizedRect(imgW, imgH) ?: return@forEachIndexed
-                                        val leftPx = rect.left * imageBounds.width
-                                        val topPx = rect.top * imageBounds.height
-                                        val wDp = with(density) { (rect.width * imageBounds.width).toDp() }
-                                        val hDp = with(density) { (rect.height * imageBounds.height).toDp() }
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.TopStart)
-                                                .offset { IntOffset(leftPx.roundToInt(), topPx.roundToInt()) }
-                                                .size(width = wDp.coerceAtLeast(16.dp), height = hDp.coerceAtLeast(16.dp))
-                                                .border(1.dp, overlayOutline, RoundedCornerShape(3.dp))
-                                                .clickable { viewModel.openMokuroBlock(idx) },
-                                        )
+                                // Mokuro speech-bubble boxes, mapped through the crop and spread layout.
+                                if (state.showMokuroOverlays && !state.ocrSelectionMode) {
+                                    shownPages.forEach { page ->
+                                        val mokuroPage = page.mokuroPage ?: return@forEach
+                                        val slot = layout.slotFor(page.pageIndex) ?: return@forEach
+                                        val imgW = if (mokuroPage.imgWidth > 0) mokuroPage.imgWidth else page.bitmap.width
+                                        val imgH = if (mokuroPage.imgHeight > 0) mokuroPage.imgHeight else page.bitmap.height
+                                        mokuroPage.blocks.forEachIndexed { idx, block ->
+                                            val pageRect = block.normalizedRect(imgW, imgH) ?: return@forEachIndexed
+                                            val rect = ComicSharpZoom.intersect(slot.pageToContent(pageRect), slot.contentRect)
+                                                ?: return@forEachIndexed
+                                            val leftPx = rect.left * imageBounds.width
+                                            val topPx = rect.top * imageBounds.height
+                                            val wDp = with(density) { (rect.width * imageBounds.width).toDp() }
+                                            val hDp = with(density) { (rect.height * imageBounds.height).toDp() }
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopStart)
+                                                    .offset { IntOffset(leftPx.roundToInt(), topPx.roundToInt()) }
+                                                    .size(width = wDp.coerceAtLeast(16.dp), height = hDp.coerceAtLeast(16.dp))
+                                                    .border(1.dp, overlayOutline, RoundedCornerShape(3.dp))
+                                                    .clickable { viewModel.openMokuroBlock(page.pageIndex, idx) },
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -344,7 +363,7 @@ internal fun ComicReaderScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .pointerInput(imageBounds, zoom, pan, containerWidthPx, containerHeightPx) {
+                                .pointerInput(imageBounds, zoom, pan, containerWidthPx, containerHeightPx, layout) {
                                     detectDragGestures(
                                         onDragStart = { start ->
                                             dragStart = start
@@ -376,8 +395,9 @@ internal fun ComicReaderScreen(
                                                     panX = pan.x,
                                                     panY = pan.y,
                                                 )
-                                                if (region.isMeaningful()) {
-                                                    viewModel.runRegionOcr(region)
+                                                val hit = layout.contentToPage(region)
+                                                if (hit != null && hit.region.isMeaningful()) {
+                                                    viewModel.runRegionOcr(hit.pageIndex, hit.region)
                                                 }
                                             }
                                         },
@@ -904,6 +924,37 @@ private fun ComicLookupSheet(
                 }
             }
         }
+    }
+}
+
+/** Sharp-zoom requests for every shown page whose base bitmap is too small for the current zoom. */
+private fun sharpTileRequests(
+    layout: ComicPageLayout,
+    pages: List<ComicShownPage>,
+    imageBounds: ImageDisplayRect,
+    containerWidth: Float,
+    containerHeight: Float,
+    zoom: Float,
+    pan: Offset,
+): List<ComicTileRequest> {
+    if (layout.slots.isEmpty() || zoom < ComicSharpZoom.MIN_ZOOM) return emptyList()
+    val visible = ComicSharpZoom.visibleRegion(imageBounds, containerWidth, containerHeight, zoom, pan.x, pan.y)
+        ?: return emptyList()
+    return layout.visiblePageRegions(visible).mapNotNull { visiblePage ->
+        val slot = layout.slotFor(visiblePage.pageIndex) ?: return@mapNotNull null
+        val page = pages.firstOrNull { it.pageIndex == visiblePage.pageIndex } ?: return@mapNotNull null
+        if (page.bitmap.isRecycled) return@mapNotNull null
+        // Size of the whole (uncropped) page as drawn at zoom 1.
+        val pageWidth = slot.contentRect.width * imageBounds.width / slot.crop.width.coerceAtLeast(1e-4f)
+        val pageHeight = slot.contentRect.height * imageBounds.height / slot.crop.height.coerceAtLeast(1e-4f)
+        if (!ComicSharpZoom.needsSharpTile(zoom, page.bitmap.width, pageWidth)) return@mapNotNull null
+        ComicTileRequest(
+            pageIndex = visiblePage.pageIndex,
+            visible = visiblePage.region,
+            pageDisplayWidth = pageWidth,
+            pageDisplayHeight = pageHeight,
+            zoom = zoom,
+        )
     }
 }
 

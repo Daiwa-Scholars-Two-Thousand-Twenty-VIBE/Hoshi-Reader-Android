@@ -28,7 +28,7 @@ import moe.antimony.hoshi.features.reader.ReaderSheetSliderRow
 import moe.antimony.hoshi.features.reader.ReaderSheetSwitchRow
 import moe.antimony.hoshi.features.reader.readerSheetStyle
 
-/** Page display options for the comic reader: contrast, gamma and Boox refresh control. */
+/** Page display options for the comic reader: tone, layout and Boox refresh control. */
 @Composable
 internal fun ComicDisplaySheet(
     state: ComicReaderUiState,
@@ -101,6 +101,25 @@ internal fun ComicDisplaySheet(
                 checked = state.toneForBookOnly,
                 onCheckedChange = onToneForBookOnly,
                 supportingText = stringResource(R.string.comic_tone_book_only_hint),
+            )
+            ComicSheetSectionTitle(stringResource(R.string.comic_layout_section))
+            ReaderSheetSwitchRow(
+                label = stringResource(R.string.comic_layout_spreads),
+                checked = settings.twoPageSpreads,
+                onCheckedChange = { on -> onSettingsChange { it.copy(twoPageSpreads = on) } },
+                supportingText = stringResource(R.string.comic_layout_spreads_hint),
+            )
+            ReaderSheetSwitchRow(
+                label = stringResource(R.string.comic_layout_auto_crop),
+                checked = settings.autoCropMargins,
+                onCheckedChange = { on -> onSettingsChange { it.copy(autoCropMargins = on) } },
+                supportingText = stringResource(R.string.comic_layout_auto_crop_hint),
+            )
+            ReaderSheetSwitchRow(
+                label = stringResource(R.string.comic_layout_tap_zones),
+                checked = settings.tapZonesTurnPages,
+                onCheckedChange = { on -> onSettingsChange { it.copy(tapZonesTurnPages = on) } },
+                supportingText = stringResource(R.string.comic_layout_tap_zones_hint),
             )
             if (showEinkRefresh) {
                 ComicSheetSectionTitle(stringResource(R.string.comic_eink_section))

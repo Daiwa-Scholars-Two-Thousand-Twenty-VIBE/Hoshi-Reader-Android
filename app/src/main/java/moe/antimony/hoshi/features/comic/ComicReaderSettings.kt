@@ -19,6 +19,12 @@ import moe.antimony.hoshi.di.IoDispatcher
 @Serializable
 data class ComicReaderSettings(
     val pageTone: ComicPageTone = ComicPageTone(),
+    /** Two pages side by side when the screen is wider than tall. */
+    val twoPageSpreads: Boolean = true,
+    /** Crop white page margins so the art fills more of the screen. */
+    val autoCropMargins: Boolean = false,
+    /** Tapping the left or right edge turns the page (Hoshi's EPUB reader only swipes). */
+    val tapZonesTurnPages: Boolean = true,
     /** Onyx Boox only: fast waveform while panning/zooming and periodic full refreshes. */
     val einkRefreshControl: Boolean = false,
     /** Full (flashing) refresh every N page turns; 0 never. */
