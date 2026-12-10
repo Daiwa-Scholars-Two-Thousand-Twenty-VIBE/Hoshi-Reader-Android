@@ -57,6 +57,10 @@
     <string name="translation_cache_entries">已缓存 AI 译文：%1$d 条</string>
     <string name="translation_cache_description">已缓存的句子可即时打开并支持离线查看，无需重复消耗额度。</string>
     <string name="translation_cache_clear">清除缓存</string>
+    <string name="translation_try_first">先自己理解</string>
+    <string name="translation_try_first_description">先隐藏译文，点击“显示译文”后才显示，让你先自己读懂日语原文。</string>
+    <string name="translation_try_first_prompt">先试着自己理解这句话。</string>
+    <string name="translation_show_translation">显示译文</string>
     <string name="comic_library_menu_item">打开漫画与 PDF</string>
     <string name="comic_library_title">漫画与 PDF</string>
     <string name="comic_import_action">导入 CBZ / PDF / 图片</string>

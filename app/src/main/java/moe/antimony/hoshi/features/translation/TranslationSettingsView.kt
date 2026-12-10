@@ -106,6 +106,15 @@ internal fun TranslationSettingsView(
                                 viewModel.updateSettings { it.copy(enabled = enabled) }
                             },
                         )
+                        GroupDivider()
+                        ReaderSheetSwitchRow(
+                            label = stringResource(R.string.translation_try_first),
+                            supportingText = stringResource(R.string.translation_try_first_description),
+                            checked = settings.tryFirst,
+                            onCheckedChange = { tryFirst ->
+                                viewModel.updateSettings { it.copy(tryFirst = tryFirst) }
+                            },
+                        )
                     }
                 }
 

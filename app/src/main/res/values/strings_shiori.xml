@@ -57,6 +57,10 @@
     <string name="translation_cache_entries">Cached AI translations: %1$d</string>
     <string name="translation_cache_description">Cached sentences open instantly and work offline without reusing API credits.</string>
     <string name="translation_cache_clear">Clear cache</string>
+    <string name="translation_try_first">Try first</string>
+    <string name="translation_try_first_description">Hide translations until you tap Show translation, so you read the Japanese yourself first.</string>
+    <string name="translation_try_first_prompt">Try to understand the sentence first.</string>
+    <string name="translation_show_translation">Show translation</string>
     <string name="comic_library_menu_item">Open Manga &amp; PDFs</string>
     <string name="comic_library_title">Manga &amp; PDFs</string>
     <string name="comic_import_action">Import CBZ / PDF / Images</string>

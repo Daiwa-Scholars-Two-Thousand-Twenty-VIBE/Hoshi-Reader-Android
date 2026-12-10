@@ -43,6 +43,8 @@ data class TranslationSettings(
     val includeGrammarNotes: Boolean = true,
     val includeSurroundingContext: Boolean = true,
     val targetLanguageCode: String = "en",
+    /** Hide translations behind a "Show translation" tap so the reader tries the Japanese first. */
+    val tryFirst: Boolean = false,
 ) {
     val activeEncryptedApiKey: String
         get() = when (llmProvider) {
@@ -116,7 +118,36 @@ data class SentenceTranslationUiState(
     val llmState: TranslationSectionState<LlmTranslationResult> = TranslationSectionState.Idle,
     val offlineModelDownloading: Boolean = false,
     val showContext: Boolean = false,
-)
+    /** "Try first" mode was on when this sentence opened. */
+    val tryFirst: Boolean = false,
+    /** The reader tapped "Show translation" for this sentence. */
+    val revealed: Boolean = false,
+) {
+    /** True while translations stay hidden; they still load in the background so the tap is instant. */
+    val translationHidden: Boolean
+        get() = tryFirst && !revealed
+
+    fun reveal(): SentenceTranslationUiState = copy(revealed = true)
+
+    /** Applies the loaded "Try first" setting without hiding a translation the reader already revealed. */
+    fun withTryFirst(enabled: Boolean): SentenceTranslationUiState = copy(tryFirst = enabled)
+
+    companion object {
+        fun opened(
+            request: TranslationRequest,
+            tryFirst: Boolean,
+            offlineModelDownloading: Boolean,
+        ): SentenceTranslationUiState = SentenceTranslationUiState(
+            request = request,
+            offlineState = TranslationSectionState.Loading,
+            llmState = TranslationSectionState.Idle,
+            offlineModelDownloading = offlineModelDownloading,
+            showContext = false,
+            tryFirst = tryFirst,
+            revealed = false,
+        )
+    }
+}
 
 enum class TranslationFailure {
     Configuration,

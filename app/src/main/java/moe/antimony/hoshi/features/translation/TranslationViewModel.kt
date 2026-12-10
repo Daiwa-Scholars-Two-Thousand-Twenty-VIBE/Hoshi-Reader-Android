@@ -97,18 +97,16 @@ class TranslationViewModel @Inject constructor(
         contextJob?.cancel()
         offlineJob?.cancel()
         llmJob?.cancel()
-        _sheetState.value = SentenceTranslationUiState(
+        _sheetState.value = SentenceTranslationUiState.opened(
             request = baseRequest,
-            offlineState = TranslationSectionState.Loading,
-            llmState = TranslationSectionState.Idle,
+            tryFirst = settings.value.tryFirst,
             offlineModelDownloading = _offlineModelStatus.value == OfflineModelStatus.Downloading,
-            showContext = false,
         )
         contextJob = viewModelScope.launch {
             val currentSettings = runCatching { settingsRepository.current() }.getOrDefault(settings.value)
             if (requestGeneration.get() != generation) return@launch
             _sheetState.update { state ->
-                state.copy(
+                state.withTryFirst(currentSettings.tryFirst).copy(
                     offlineState = if (currentSettings.offlineEnabled) TranslationSectionState.Loading else TranslationSectionState.Idle,
                     llmState = when {
                         !currentSettings.hasApiKey -> TranslationSectionState.NotConfigured
@@ -161,18 +159,16 @@ class TranslationViewModel @Inject constructor(
         contextJob?.cancel()
         offlineJob?.cancel()
         llmJob?.cancel()
-        _sheetState.value = SentenceTranslationUiState(
+        _sheetState.value = SentenceTranslationUiState.opened(
             request = cleaned,
-            offlineState = TranslationSectionState.Loading,
-            llmState = TranslationSectionState.Idle,
+            tryFirst = settings.value.tryFirst,
             offlineModelDownloading = _offlineModelStatus.value == OfflineModelStatus.Downloading,
-            showContext = false,
         )
         contextJob = viewModelScope.launch {
             val currentSettings = runCatching { settingsRepository.current() }.getOrDefault(settings.value)
             if (requestGeneration.get() != generation) return@launch
             _sheetState.update { state ->
-                state.copy(
+                state.withTryFirst(currentSettings.tryFirst).copy(
                     offlineState = if (currentSettings.offlineEnabled) TranslationSectionState.Loading else TranslationSectionState.Idle,
                     llmState = when {
                         !currentSettings.hasApiKey -> TranslationSectionState.NotConfigured
@@ -208,6 +204,10 @@ class TranslationViewModel @Inject constructor(
         offlineJob?.cancel()
         llmJob?.cancel()
         _sheetState.value = SentenceTranslationUiState()
+    }
+
+    fun revealTranslation() {
+        _sheetState.update { it.reveal() }
     }
 
     fun toggleContextVisible() {

@@ -2598,6 +2598,7 @@ fun ReaderWebView(
                     translationViewModel.downloadOfflineModelForActiveRequest(sourceLang)
                 },
                 onToggleContext = translationViewModel::toggleContextVisible,
+                onRevealTranslation = translationViewModel::revealTranslation,
                 onDismiss = translationViewModel::dismissTranslation,
             )
         }
