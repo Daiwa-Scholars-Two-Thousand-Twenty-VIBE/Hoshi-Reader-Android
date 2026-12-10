@@ -81,4 +81,11 @@
     <string name="comic_vision_ocr_action">Re-read &amp; translate with Vision AI</string>
     <string name="comic_vision_ocr_running">Reading image with Vision AI…</string>
     <string name="comic_yomitan_section_title">Yomitan Matches</string>
+    <string name="comic_display_title">Page display</string>
+    <string name="comic_tone_contrast">Contrast</string>
+    <string name="comic_tone_gamma">Gamma</string>
+    <string name="comic_tone_gamma_hint">Higher gamma darkens grey tones without turning white to grey. Helps faint scans on e-ink.</string>
+    <string name="comic_tone_book_only">Only this book</string>
+    <string name="comic_tone_book_only_hint">Off: every book shares the same contrast and gamma.</string>
+    <string name="comic_tone_reset">Reset</string>
 </resources>

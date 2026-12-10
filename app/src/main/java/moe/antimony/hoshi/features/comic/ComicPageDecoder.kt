@@ -27,9 +27,10 @@ internal interface ComicPageDecoder : Closeable {
 
     /**
      * Decodes normalized [region] at about [outWidth] x [outHeight]. Image pages may come back up to
-     * 2x larger, because sampling only works in powers of two.
+     * 2x larger, because sampling only works in powers of two. [gammaLut] (see [ComicPageToneMath])
+     * is baked into the result when given.
      */
-    fun decodeRegion(region: ComicRegionRect, outWidth: Int, outHeight: Int): Bitmap?
+    fun decodeRegion(region: ComicRegionRect, outWidth: Int, outHeight: Int, gammaLut: IntArray? = null): Bitmap?
 }
 
 /** JPEG / PNG / WebP page on disk. BMP and other formats return null from [open]. */
@@ -41,16 +42,19 @@ internal class ImageFileRegionDecoder private constructor(
     private val lock = Any()
     private var closed = false
 
-    override fun decodeRegion(region: ComicRegionRect, outWidth: Int, outHeight: Int): Bitmap? {
+    override fun decodeRegion(region: ComicRegionRect, outWidth: Int, outHeight: Int, gammaLut: IntArray?): Bitmap? {
         val src = ComicSharpZoom.sourceRect(region, sourceWidth, sourceHeight)
         val options = BitmapFactory.Options().apply {
             inSampleSize = ComicSharpZoom.sampleSize(src.width, src.height, outWidth, outHeight)
             inPreferredConfig = Bitmap.Config.RGB_565
+            inMutable = gammaLut != null
         }
-        return synchronized(lock) {
+        val bitmap = synchronized(lock) {
             if (closed || decoder.isRecycled) return null
             runCatching { decoder.decodeRegion(Rect(src.left, src.top, src.right, src.bottom), options) }.getOrNull()
-        }
+        } ?: return null
+        gammaLut?.let { ComicPageToneMath.applyLut(bitmap, it) }
+        return bitmap
     }
 
     override fun close() {
@@ -95,7 +99,7 @@ internal class PdfPageRegionDecoder private constructor(
     private val lock = Any()
     private var closed = false
 
-    override fun decodeRegion(region: ComicRegionRect, outWidth: Int, outHeight: Int): Bitmap? {
+    override fun decodeRegion(region: ComicRegionRect, outWidth: Int, outHeight: Int, gammaLut: IntArray?): Bitmap? {
         val n = region.normalized()
         if (n.width <= 0f || n.height <= 0f || outWidth <= 0 || outHeight <= 0) return null
         return synchronized(lock) {
@@ -113,6 +117,7 @@ internal class PdfPageRegionDecoder private constructor(
                 renderer.openPage(pageIndex).use { page ->
                     page.render(argb, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                 }
+                gammaLut?.let { ComicPageToneMath.applyLut(argb, it) }
                 argb.copy(Bitmap.Config.RGB_565, false)
             } catch (_: Exception) {
                 null

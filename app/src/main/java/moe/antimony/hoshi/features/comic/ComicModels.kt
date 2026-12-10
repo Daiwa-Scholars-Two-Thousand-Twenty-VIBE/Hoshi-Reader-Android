@@ -35,6 +35,8 @@ data class ComicBookEntry(
     val readingDirection: ComicReadingDirection = ComicReadingDirection.Rtl,
     val fitMode: ComicFitMode = ComicFitMode.FitPage,
     val lastAccess: Long = 0L,
+    /** Contrast and gamma for this book only; null follows the global comic setting. */
+    val pageTone: ComicPageTone? = null,
 ) {
     val hasMokuro: Boolean get() = !mokuroFileName.isNullOrBlank()
     val progressFraction: Float

@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.SubtitlesOff
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -126,7 +127,7 @@ internal fun ComicReaderScreen(
         // Wire Boox physical page-turn and volume keys cleanly.
     DisposableEffect(onReaderKeyEventHandlerChange) {
         onReaderKeyEventHandlerChange { event ->
-            if (currentState.lookupSheet != null || currentState.ocrSelectionMode) {
+            if (currentState.lookupSheet != null || currentState.ocrSelectionMode || currentState.displaySheetVisible) {
                 return@onReaderKeyEventHandlerChange false
             }
             when (event.keyCode) {
@@ -147,6 +148,7 @@ internal fun ComicReaderScreen(
     BackHandler {
         when {
             state.lookupSheet != null -> viewModel.dismissLookupSheet()
+            state.displaySheetVisible -> viewModel.dismissDisplaySheet()
             state.ocrSelectionMode -> viewModel.toggleOcrSelectionMode()
             else -> onClose()
         }
@@ -294,6 +296,7 @@ internal fun ComicReaderScreen(
                                     bitmap = bitmap,
                                     tiles = state.sharpTiles.filter { it.pageIndex == state.currentPage },
                                     modifier = Modifier.fillMaxSize(),
+                                    contrast = state.pageTone.contrast,
                                 )
                                 // Mokuro interactive speech-bubble overlays stay locked to the page across pan and zoom.
                                 val mokuroPage = state.mokuroPage
@@ -492,6 +495,12 @@ internal fun ComicReaderScreen(
                                     contentDescription = stringResource(R.string.comic_toggle_fit),
                                 )
                             }
+                            IconButton(onClick = viewModel::toggleDisplaySheet) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Tune,
+                                    contentDescription = stringResource(R.string.comic_display_title),
+                                )
+                            }
                             IconButton(onClick = viewModel::toggleReadingDirection) {
                                 Icon(
                                     imageVector = Icons.Rounded.SwapHoriz,
@@ -542,6 +551,17 @@ internal fun ComicReaderScreen(
                 }
 
                 // Lookup + Yomitan + Translation bottom sheet
+                if (state.displaySheetVisible) {
+                    ComicDisplaySheet(
+                        state = state,
+                        onPreviewTone = viewModel::previewPageTone,
+                        onCommitTone = viewModel::commitPageTone,
+                        onToneForBookOnly = viewModel::setToneForBookOnly,
+                        onResetTone = viewModel::resetPageTone,
+                        onDismiss = viewModel::dismissDisplaySheet,
+                    )
+                }
+
                 state.lookupSheet?.let { sheet ->
                     ComicLookupSheet(
                         sheet = sheet,

@@ -442,18 +442,31 @@ class ComicRepository @Inject constructor(
         }
     }
 
+    /** Renders a page at about [maxEdgePx], with [gamma] baked in when it is not 1. */
     suspend fun renderPage(
         entry: ComicBookEntry,
         pageIndex: Int,
         maxEdgePx: Int = DEFAULT_PAGE_MAX_EDGE_PX,
+        gamma: Float = 1f,
     ): Bitmap = withContext(io) {
+        val bitmap = renderPageUntoned(entry, pageIndex, maxEdgePx, mutable = gamma != 1f)
+        if (gamma != 1f) ComicPageToneMath.applyLut(bitmap, ComicPageToneMath.gammaLut(gamma))
+        bitmap
+    }
+
+    private suspend fun renderPageUntoned(
+        entry: ComicBookEntry,
+        pageIndex: Int,
+        maxEdgePx: Int,
+        mutable: Boolean = false,
+    ): Bitmap {
         val file = bookFile(entry)
-        when (entry.format) {
+        return when (entry.format) {
             ComicFormat.Cbz -> {
                 // Decode from a small extracted file, not a byte array of the whole entry; the same
                 // file feeds BitmapRegionDecoder for sharp zoom and OCR crops.
                 val pageFile = extractCbzPage(entry, pageIndex)
-                decodeScaledBitmapFile(pageFile, maxEdgePx)
+                decodeScaledBitmapFile(pageFile, maxEdgePx, mutable)
                     ?: throw IllegalStateException("Could not decode page image ${pageFile.name}.")
             }
             ComicFormat.Pdf -> {
@@ -472,7 +485,7 @@ class ComicRepository @Inject constructor(
                 val files = sortedImageFolderFiles(file)
                 val target = files.getOrNull(pageIndex)
                     ?: throw IndexOutOfBoundsException("Page $pageIndex out of bounds (${files.size}).")
-                decodeScaledBitmapFile(target, maxEdgePx)
+                decodeScaledBitmapFile(target, maxEdgePx, mutable)
                     ?: throw IllegalStateException("Could not decode page image ${target.name}.")
             }
         }
@@ -557,7 +570,7 @@ class ComicRepository @Inject constructor(
             decoder.decodeRegion(normalized, size.width, size.height)
         }?.let { return@withContext it }
         // Fallback for formats the region decoder cannot read (BMP).
-        val pageBitmap = renderPage(entry, pageIndex, OCR_PAGE_MAX_EDGE_PX)
+        val pageBitmap = renderPageUntoned(entry, pageIndex, OCR_PAGE_MAX_EDGE_PX)
         var cropped: Bitmap? = null
         try {
             val left = (normalized.left * pageBitmap.width).toInt().coerceIn(0, pageBitmap.width - 1)
@@ -606,6 +619,18 @@ class ComicRepository @Inject constructor(
                 } else {
                     entry
                 }
+            }
+            if (target != null) saveIndexLocked(updated)
+            target
+        }
+    }
+
+    suspend fun updateBookPageTone(comicId: String, tone: ComicPageTone?): ComicBookEntry? = withContext(io) {
+        indexMutex.withLock {
+            ensureLoadedLocked()
+            var target: ComicBookEntry? = null
+            val updated = _books.value.map { entry ->
+                if (entry.id == comicId) entry.copy(pageTone = tone?.clamped()).also { target = it } else entry
             }
             if (target != null) saveIndexLocked(updated)
             target
@@ -683,12 +708,13 @@ class ComicRepository @Inject constructor(
         return open().use { BitmapFactory.decodeStream(it, null, opts) }
     }
 
-    private fun decodeScaledBitmapFile(file: File, maxEdgePx: Int): Bitmap? {
+    private fun decodeScaledBitmapFile(file: File, maxEdgePx: Int, mutable: Boolean = false): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, bounds)
         val opts = BitmapFactory.Options().apply {
             inSampleSize = sampleSizeForMaxEdge(bounds.outWidth, bounds.outHeight, maxEdgePx)
             inPreferredConfig = Bitmap.Config.RGB_565
+            inMutable = mutable
         }
         return BitmapFactory.decodeFile(file.absolutePath, opts)
     }

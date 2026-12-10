@@ -1,6 +1,7 @@
 package moe.antimony.hoshi.features.comic
 
 import android.graphics.Bitmap
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.RectF
 import androidx.compose.foundation.Canvas
@@ -12,14 +13,22 @@ import androidx.compose.ui.graphics.nativeCanvas
 /**
  * Draws one page: the screen-size base bitmap, then any sharp-zoom tiles over the regions they
  * cover. Positions are floats in page space, so tiles line up exactly at every zoom level.
+ * [contrast] is applied as a ColorMatrix while drawing (see [ComicPageToneMath]).
  */
 @Composable
 internal fun ComicPageCanvas(
     bitmap: Bitmap,
     tiles: List<ComicSharpTile>,
     modifier: Modifier = Modifier,
+    contrast: Float = 1f,
 ) {
-    val paint = remember { Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG) }
+    val paint = remember(contrast) {
+        Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG).apply {
+            if (ComicPageTone(contrast = contrast).hasContrast) {
+                colorFilter = ColorMatrixColorFilter(ComicPageToneMath.contrastMatrix(contrast))
+            }
+        }
+    }
     val dst = remember { RectF() }
     Canvas(modifier) {
         val canvas = drawContext.canvas.nativeCanvas

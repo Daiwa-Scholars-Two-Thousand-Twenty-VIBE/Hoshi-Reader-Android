@@ -77,6 +77,10 @@ data class ComicReaderUiState(
     val chromeVisible: Boolean = false,
     val lookupSheet: ComicLookupSheetState? = null,
     val sharpTiles: List<ComicSharpTile> = emptyList(),
+    /** Contrast drawn live; gamma as last committed (baked into decoded bitmaps). */
+    val pageTone: ComicPageTone = ComicPageTone(),
+    val toneForBookOnly: Boolean = false,
+    val displaySheetVisible: Boolean = false,
 )
 
 @HiltViewModel
@@ -89,6 +93,7 @@ internal class ComicViewModel @Inject constructor(
     private val offlineTranslator: OfflineSentenceTranslator,
     private val llmTranslator: LlmSentenceTranslator,
     private val translationCache: TranslationCache,
+    private val comicSettingsStore: ComicReaderSettingsStore,
 ) : ViewModel() {
     val books: StateFlow<List<ComicBookEntry>> = comicRepository.books
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -125,6 +130,10 @@ internal class ComicViewModel @Inject constructor(
     private var tileJob: Job? = null
     private val tileGeneration = AtomicLong(0)
     private var decoderPool: ComicPageDecoderPool<ComicPageDecoder>? = null
+
+    /** Gamma baked into every cached page and tile; changing it drops them. */
+    @Volatile private var decodedGamma = 1f
+    @Volatile private var gammaLut: IntArray? = null
 
     init {
         refreshLibrary()
@@ -219,6 +228,9 @@ internal class ComicViewModel @Inject constructor(
                 _readerState.value = ComicReaderUiState(pageError = "Book not found.")
                 return@launch
             }
+            val comicSettings = comicSettingsStore.load()
+            val tone = entry.pageTone ?: comicSettings.pageTone
+            setDecodedGamma(tone.gamma)
             val mokuro = comicRepository.loadMokuro(entry)
             val entries = comicRepository.pageEntryNames(entry)
             if (pageLoadGeneration.get() != gen) return@launch
@@ -232,6 +244,8 @@ internal class ComicViewModel @Inject constructor(
                 currentPage = entry.currentPage,
                 loadingPage = true,
                 showMokuroOverlays = entry.hasMokuro,
+                pageTone = tone,
+                toneForBookOnly = entry.pageTone != null,
             )
             loadPage(entry, entry.currentPage)
         }
@@ -320,6 +334,71 @@ internal class ComicViewModel @Inject constructor(
             val updated = comicRepository.updateReaderPreferences(book.id, fitMode = next) ?: return@launch
             _readerState.update { it.copy(book = updated) }
         }
+    }
+
+    fun toggleDisplaySheet() {
+        _readerState.update { it.copy(displaySheetVisible = !it.displaySheetVisible) }
+    }
+
+    fun dismissDisplaySheet() {
+        _readerState.update { it.copy(displaySheetVisible = false) }
+    }
+
+    /** Live slider preview: contrast shows at once; gamma waits for [commitPageTone]. */
+    fun previewPageTone(tone: ComicPageTone) {
+        _readerState.update { it.copy(pageTone = tone.clamped()) }
+    }
+
+    /** Saves the tone for this book or for all books, and re-decodes pages if gamma changed. */
+    fun commitPageTone(tone: ComicPageTone) {
+        val state = _readerState.value
+        val book = state.book ?: return
+        val clamped = tone.clamped()
+        _readerState.update { it.copy(pageTone = clamped) }
+        viewModelScope.launch {
+            if (state.toneForBookOnly) {
+                comicRepository.updateBookPageTone(book.id, clamped)?.let { updated ->
+                    _readerState.update { it.copy(book = it.book?.copy(pageTone = updated.pageTone)) }
+                }
+            } else {
+                comicSettingsStore.update { it.copy(pageTone = clamped) }
+            }
+            applyGamma(clamped.gamma)
+        }
+    }
+
+    fun resetPageTone() = commitPageTone(ComicPageTone())
+
+    /** On: this book keeps its own tone. Off: it follows the tone shared by all books. */
+    fun setToneForBookOnly(enabled: Boolean) {
+        val state = _readerState.value
+        val book = state.book ?: return
+        viewModelScope.launch {
+            val tone = if (enabled) state.pageTone else comicSettingsStore.load().pageTone
+            val updated = comicRepository.updateBookPageTone(book.id, if (enabled) tone else null)
+            _readerState.update {
+                it.copy(
+                    book = it.book?.copy(pageTone = updated?.pageTone),
+                    pageTone = tone,
+                    toneForBookOnly = enabled,
+                )
+            }
+            applyGamma(tone.gamma)
+        }
+    }
+
+    private fun setDecodedGamma(gamma: Float) {
+        decodedGamma = gamma
+        gammaLut = if (ComicPageTone(gamma = gamma).hasGamma) ComicPageToneMath.gammaLut(gamma) else null
+    }
+
+    private fun applyGamma(gamma: Float) {
+        if (gamma == decodedGamma) return
+        setDecodedGamma(gamma)
+        pageCache.evictAll()
+        val state = _readerState.value
+        val book = state.book ?: return
+        loadPage(book, state.currentPage, keepVisible = true)
     }
 
     fun openMokuroBlock(blockIndex: Int) {
@@ -561,7 +640,7 @@ internal class ComicViewModel @Inject constructor(
                     sourceHeight = decoder.sourceHeight,
                 ) ?: continue
                 val bitmap = withContext(Dispatchers.IO) {
-                    decoder.decodeRegion(region, size.width, size.height)
+                    decoder.decodeRegion(region, size.width, size.height, gammaLut)
                 } ?: continue
                 if (tileGeneration.get() != gen) {
                     bitmap.recycle()
@@ -596,7 +675,7 @@ internal class ComicViewModel @Inject constructor(
         }
     }
 
-    private fun loadPage(book: ComicBookEntry, pageIndex: Int) {
+    private fun loadPage(book: ComicBookEntry, pageIndex: Int, keepVisible: Boolean = false) {
         val gen = pageLoadGeneration.incrementAndGet()
         pageJob?.cancel()
         prefetchJob?.cancel()
@@ -622,7 +701,7 @@ internal class ComicViewModel @Inject constructor(
             it.copy(
                 book = book.copy(currentPage = pageIndex),
                 currentPage = pageIndex,
-                pageBitmap = null,
+                pageBitmap = if (keepVisible) it.pageBitmap else null,
                 loadingPage = true,
                 pageError = null,
                 mokuroPage = mPage,
@@ -630,7 +709,7 @@ internal class ComicViewModel @Inject constructor(
         }
         pageJob = viewModelScope.launch {
             try {
-                val bitmap = comicRepository.renderPage(book, pageIndex)
+                val bitmap = comicRepository.renderPage(book, pageIndex, gamma = decodedGamma)
                 if (pageLoadGeneration.get() != gen) return@launch
                 pageCache.put(pageIndex, bitmap)
                 _readerState.update {
@@ -658,7 +737,7 @@ internal class ComicViewModel @Inject constructor(
         if (next >= book.pageCount || pageCache.get(next) != null) return
         prefetchJob = viewModelScope.launch {
             runCatching {
-                val bitmap = comicRepository.renderPage(book, next)
+                val bitmap = comicRepository.renderPage(book, next, gamma = decodedGamma)
                 if (pageLoadGeneration.get() == generation) {
                     pageCache.put(next, bitmap)
                 }

@@ -81,4 +81,11 @@
     <string name="comic_vision_ocr_action">使用视觉 AI 重新识别并翻译</string>
     <string name="comic_vision_ocr_running">正在用视觉 AI 识别图像…</string>
     <string name="comic_yomitan_section_title">Yomitan 查词结果</string>
+    <string name="comic_display_title">页面显示</string>
+    <string name="comic_tone_contrast">对比度</string>
+    <string name="comic_tone_gamma">伽马</string>
+    <string name="comic_tone_gamma_hint">提高伽马值会加深灰色调，但不会让白色变灰。有助于在墨水屏上阅读较淡的扫描页。</string>
+    <string name="comic_tone_book_only">仅限本书</string>
+    <string name="comic_tone_book_only_hint">关闭时，所有书共用同一对比度和伽马值。</string>
+    <string name="comic_tone_reset">重置</string>
 </resources>
