@@ -120,10 +120,8 @@
     <string name="study_sync_token_help">使用只勾选 gist 权限的经典令牌（drill 的令牌也可以）。令牌在本设备上加密保存。</string>
     <string name="study_sync_open_token_page">在 GitHub 上创建令牌</string>
     <string name="study_sync_token_placeholder">粘贴令牌</string>
-    <string name="study_sync_connect">连接</string>
     <string name="study_sync_connected_as">已连接：%1$s</string>
     <string name="study_sync_disconnect">断开连接</string>
-    <string name="study_sync_now">立即同步</string>
     <string name="study_sync_syncing">正在同步…</string>
     <string name="study_sync_last_never">尚未同步。</string>
     <string name="study_sync_last_at">上次同步：%1$s。</string>

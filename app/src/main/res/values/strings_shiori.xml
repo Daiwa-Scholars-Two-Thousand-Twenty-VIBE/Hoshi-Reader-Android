@@ -120,10 +120,8 @@
     <string name="study_sync_token_help">Use a classic token with only the gist box ticked (the drill\'s token works). It is stored encrypted on this device.</string>
     <string name="study_sync_open_token_page">Make a token on GitHub</string>
     <string name="study_sync_token_placeholder">Paste your token</string>
-    <string name="study_sync_connect">Connect</string>
     <string name="study_sync_connected_as">Connected as %1$s</string>
     <string name="study_sync_disconnect">Disconnect</string>
-    <string name="study_sync_now">Sync now</string>
     <string name="study_sync_syncing">Syncing…</string>
     <string name="study_sync_last_never">Not synced yet.</string>
     <string name="study_sync_last_at">Last synced %1$s.</string>

@@ -143,7 +143,7 @@ internal fun StudySyncSettingsView(
                                             Spacer(Modifier.width(8.dp))
                                             Text(stringResource(R.string.study_sync_syncing))
                                         } else {
-                                            Text(stringResource(R.string.study_sync_now))
+                                            Text(stringResource(R.string.sync_now))
                                         }
                                     }
                                     HoshiOutlinedButton(onClick = viewModel::disconnect, enabled = !state.busy) {
@@ -210,7 +210,7 @@ internal fun StudySyncSettingsView(
                                             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                                             Spacer(Modifier.width(8.dp))
                                         }
-                                        Text(stringResource(R.string.study_sync_connect))
+                                        Text(stringResource(R.string.action_connect))
                                     }
                                 }
                             }
