@@ -2600,6 +2600,7 @@ fun ReaderWebView(
                 onToggleContext = translationViewModel::toggleContextVisible,
                 onRevealTranslation = translationViewModel::revealTranslation,
                 onDismiss = translationViewModel::dismissTranslation,
+                captureSource = book.title, // Shiori: Send to Captures
             )
         }
         ttsSelection?.takeIf { ttsEnabled }?.let { selection ->

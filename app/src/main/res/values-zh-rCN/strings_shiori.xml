@@ -110,4 +110,28 @@
     <string name="comic_layout_auto_crop_hint">去掉页面空白边缘，让画面和文字更大。</string>
     <string name="comic_layout_tap_zones">点击边缘翻页</string>
     <string name="comic_layout_tap_zones_hint">滑动、翻页键和音量键始终遵循 Hoshi 的阅读器设置。</string>
+    <!-- Study sync: reading time to the N2 drill, Send to Captures -->
+    <string name="study_sync_title">学习同步</string>
+    <string name="study_sync_intro">把每天的阅读时间（书和漫画）计入 N2 drill 的每周学习时长，并上传你发送到 Captures 的句子。使用 drill 自己的私密 GitHub gist。连接令牌之前不会发送任何内容。</string>
+    <string name="study_sync_token_label">GitHub 令牌</string>
+    <string name="study_sync_token_help">使用只勾选 gist 权限的经典令牌（drill 的令牌也可以）。令牌在本设备上加密保存。</string>
+    <string name="study_sync_open_token_page">在 GitHub 上创建令牌</string>
+    <string name="study_sync_token_placeholder">粘贴令牌</string>
+    <string name="study_sync_connected_as">已连接：%1$s</string>
+    <string name="study_sync_disconnect">断开连接</string>
+    <string name="study_sync_syncing">正在同步…</string>
+    <string name="study_sync_last_never">尚未同步。</string>
+    <string name="study_sync_last_at">上次同步：%1$s。</string>
+    <string name="study_sync_today_minutes">本设备今天阅读：%1$s 分钟。</string>
+    <string name="study_sync_captures_status">已发送 %1$d 条，等待上传 %2$d 条。</string>
+    <string name="study_sync_daily">每天后台同步</string>
+    <string name="study_sync_daily_description">设备联网时每天上传一次阅读时间。</string>
+    <string name="study_sync_error_token">GitHub 拒绝了该令牌。请粘贴新的令牌。</string>
+    <string name="study_sync_error_gist">此 GitHub 账号下没有 N2 drill 的 gist。请先在 drill 中开启同步，然后再试。</string>
+    <string name="study_sync_error_offline">未同步。设备似乎处于离线状态。</string>
+    <string name="study_sync_error_damaged">gist 中的 Shiori 文件无法读取，因此没有写入任何内容。</string>
+    <string name="study_sync_error_other">未同步：%1$s</string>
+    <string name="captures_send">发送到 Captures</string>
+    <string name="captures_sent">已发送到 Captures</string>
+    <string name="captures_failed">无法保存到 Captures</string>
 </resources>

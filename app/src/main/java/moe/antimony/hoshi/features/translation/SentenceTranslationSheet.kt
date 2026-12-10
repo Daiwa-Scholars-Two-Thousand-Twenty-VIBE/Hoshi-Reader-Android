@@ -51,6 +51,7 @@ import moe.antimony.hoshi.features.reader.ReaderBottomPanel
 import moe.antimony.hoshi.features.reader.ReaderSheetCard
 import moe.antimony.hoshi.features.reader.ReaderSheetErrorMessage
 import moe.antimony.hoshi.features.reader.readerSheetStyle
+import moe.antimony.hoshi.features.study.SendToCapturesButton
 import moe.antimony.hoshi.ui.HoshiButton
 import moe.antimony.hoshi.ui.HoshiOutlinedButton
 import moe.antimony.hoshi.ui.theme.hoshiSurfaces
@@ -64,6 +65,8 @@ internal fun SentenceTranslationSheet(
     onToggleContext: () -> Unit,
     onRevealTranslation: () -> Unit,
     onDismiss: () -> Unit,
+    /** Book title for "Send to Captures" (Study sync). */
+    captureSource: String = "",
 ) {
     val request = uiState.request ?: return
     val context = LocalContext.current
@@ -91,6 +94,12 @@ internal fun SentenceTranslationSheet(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
+            )
+            SendToCapturesButton(
+                sentence = request.sentence,
+                translation = preferredTranslation(uiState),
+                source = captureSource,
+                word = request.selectedWord,
             )
             IconButton(onClick = { copyTextToClipboard(context, buildCopyPayload(request, uiState)) }) {
                 Icon(
@@ -457,6 +466,13 @@ private fun buildCopyPayload(request: TranslationRequest, uiState: SentenceTrans
         append("\n\n")
         append(preferred)
     }
+}
+
+/** The AI translation when there is one, else the offline one. Still-streaming AI text is skipped. */
+private fun preferredTranslation(uiState: SentenceTranslationUiState): String? {
+    val llm = (uiState.llmState as? TranslationSectionState.Success)?.value?.takeUnless { it.streaming }
+    val offline = (uiState.offlineState as? TranslationSectionState.Success)?.value
+    return (llm?.translation ?: offline)?.takeIf { it.isNotBlank() }
 }
 
 private fun copyTextToClipboard(context: Context, text: String) {
