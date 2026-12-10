@@ -12,6 +12,10 @@ import tempfile
 
 
 REPOSITORY = "HuangAntimony/Hoshi-Reader-Android"
+# Shiori hook: tools/shiori-publish-preview.py overrides these for the fork.
+APK_PREFIX = "Hoshi-Reader-preview"
+APK_ABIS = ("arm64-v8a", "armeabi-v7a")
+RELEASE_NAME = "Hoshi Reader Preview"
 PREVIEW_TAG = re.compile(r"^apk-preview-([0-9a-f]{7})-[0-9]+-[0-9]+$")
 OWNER_MARKER = "<!-- hoshi-apk-preview -->"
 
@@ -61,7 +65,7 @@ class GitHub:
 
     def create_draft(self, tag, sha, notes):
         return self.request("POST", "releases", {
-            "tag_name": tag, "target_commitish": sha, "name": "Hoshi Reader Preview",
+            "tag_name": tag, "target_commitish": sha, "name": RELEASE_NAME,
             "body": notes,
             "draft": True, "prerelease": True, "make_latest": "false",
         })
@@ -174,8 +178,8 @@ def publish_preview(api, *, directory, sha, build_id, changelog, run_url, built_
     if not re.fullmatch(r"[0-9]+-[0-9]+", build_id):
         raise ValueError("Expected run_id-run_attempt for the build ID")
     tag = f"apk-preview-{sha[:7]}-{build_id}"
-    prefix = f"Hoshi-Reader-preview-{sha[:7]}-{build_id}"
-    apks = [directory / f"{prefix}-{abi}.apk" for abi in ("arm64-v8a", "armeabi-v7a")]
+    prefix = f"{APK_PREFIX}-{sha[:7]}-{build_id}"
+    apks = [directory / f"{prefix}-{abi}.apk" for abi in APK_ABIS]
     for path in [*apks, directory / "LICENSE"]:
         if not path.is_file() or path.stat().st_size == 0:
             raise FileNotFoundError(f"Missing or empty release payload: {path}")

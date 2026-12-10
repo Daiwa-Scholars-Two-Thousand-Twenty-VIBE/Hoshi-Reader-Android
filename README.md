@@ -86,8 +86,10 @@
 ## Updates
 
 - **In the app:** Shiori checks this repo's GitHub Releases once a day (toggle: **Settings → Behavior → Automatically Check for Updates**). When a new version is out it offers to download it; tap **Install** and Android updates Shiori in place, keeping your books, dictionaries and keys. You can also check by hand in **Settings → About**.
-- **Upstream Hoshi Reader:** Shiori is a fork, so upstream releases do not arrive by themselves. A daily GitHub Action watches upstream and opens an issue here when a new Hoshi version is out, saying whether it merges cleanly. After it is merged, a `vX.Y.Z-shiori.N` tag publishes a new signed Shiori release.
-- **Versions:** `1.5.0-shiori.3` means upstream Hoshi `1.5.0` plus Shiori build 3.
+- **Preview builds (for testing new features):** every push to `main` that passes CI and the emulator smoke test becomes a signed **preview** prerelease (`Shiori-preview-<commit>-…-arm64-v8a.apk`). Install it from **Settings → About → Get latest preview**. Previews are signed with the same key as releases, so they install over a release and keep your data; only the newest preview is kept. The normal update check ignores previews.
+- **Upstream Hoshi Reader:** Shiori is a fork, so upstream releases do not arrive by themselves. A weekly GitHub Action watches upstream and opens an issue here when a new Hoshi version is out, saying whether it merges cleanly. After it is merged, a `vX.Y.Z-shiori.N` tag publishes a new signed Shiori release.
+- **Versions:** `1.5.0-shiori.3` means upstream Hoshi `1.5.0` plus Shiori build 3. Its Android version code is `(major × 10000 + minor × 100 + patch) × 100 + build`, so `v1.5.0-shiori.3` is `1050003`.
+- **Preview version codes:** a preview reuses the newest release's name and code (a preview built after `v1.5.0-shiori.3` is `1.5.0-shiori.3`, code `1050003`; the About page shows its commit). Android installs an APK with an equal code over the old one, so a preview installs over that release, a newer preview installs over a preview, and the next release (`v1.5.0-shiori.4` = `1050004`, or `v1.6.0-shiori.1` = `1060001`) always has a higher code and installs over any preview. To go back from a preview to the release with the same number, install that release's APK from GitHub Releases by hand (the app treats them as the same version). The math lives in [`tools/shiori_version.py`](tools/shiori_version.py).
 - **CI test builds** (the `shiori-apk` artifact on each Actions run) install separately as **Shiori Debug**, so they never block a real release.
 
 ---
@@ -144,6 +146,15 @@ git submodule update --init --recursive third_party/hoshidicts-kotlin-bridge
 ```
 
 Requires JDK 21, Android SDK (API 37 / NDK 29), CMake 3.31+, and Rust (`cargo-ndk` with `aarch64-linux-android` & `x86_64-linux-android`).
+
+Emulator smoke test (launch, Sentence Translation settings, manga library, a generated CBZ: open, turn a page, offline OCR), on any running emulator or device:
+
+```bash
+tools/shiori-smoke-run.sh                  # debug build
+tools/shiori-smoke-run.sh shioriMinified   # the R8-minified release build, debug-signed
+```
+
+[`.github/workflows/shiori-smoke.yml`](.github/workflows/shiori-smoke.yml) runs it on every push to `main`, and on the minified build before every release and preview.
 
 ---
 

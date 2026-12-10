@@ -254,7 +254,8 @@ fun AboutScreen(
                             }
                         })
                     }
-                    // Shiori publishes no rolling previews; the upstream preview channel would offer Hoshi builds.
+                    GroupDivider()
+                    PreviewUpdateControls(previewModel)
                 }
             }
             item {

@@ -3,7 +3,8 @@ name: Shiori release
 
 # Push a tag like v1.5.0-shiori.3 (upstream Hoshi version + Shiori build number).
 # Builds a release APK signed with the permanent Shiori key and publishes it as the
-# latest GitHub Release, which is what the in-app updater checks.
+# latest GitHub Release, which is what the in-app updater checks. The APK is minified with
+# R8, so the emulator smoke test (shiori-smoke.yml) must pass on the minified build first.
 
 "on":
   push:
@@ -24,8 +25,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  smoke:
+    name: Smoke test the minified build
+    if: github.repository == 'Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android'
+    # Release APKs are minified with R8. Nothing is published unless the same build, minified
+    # with the same rules (debug-signed, x86_64), passes the emulator smoke test.
+    uses: ./.github/workflows/shiori-smoke.yml
+    with:
+      ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag_name) || github.sha }}
+      build_type: shioriMinified
+
   release:
     name: Build and publish signed Shiori APK
+    needs: smoke
     if: github.repository == 'Daiwa-Scholars-Two-Thousand-Twenty-VIBE/Hoshi-Reader-Android'
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -139,7 +151,8 @@ jobs:
         run: |
           set -euo pipefail
           ./gradlew --no-daemon --stacktrace \
-            "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+            "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8" \
+            "-Pkotlin.daemon.jvmargs=-Xmx3g" \
             assembleRelease \
             "-PreleaseAbi=${ABI}" \
             "-PreleaseVersionName=${VERSION_NAME}" \
@@ -171,6 +184,14 @@ jobs:
           }
           mkdir -p release-assets
           cp "$apk" "release-assets/Shiori-v${VERSION_NAME}-${ABI}.apk"
+
+      - name: Keep the R8 mapping (to read minified crash stack traces)
+        uses: actions/upload-artifact@v4
+        with:
+          name: shiori-${{ steps.tag.outputs.tag }}-r8-mapping
+          path: app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+          retention-days: 90
 
       - name: Remove signing key
         if: always()

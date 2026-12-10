@@ -1,0 +1,162 @@
+---
+name: Shiori smoke test
+
+# Boots an Android emulator and runs app/src/androidTest/.../shiori/ShioriSmokeTest:
+# launch, Settings → Advanced → Sentence Translation, the manga library, a generated CBZ
+# opened in the reader, a page turn and offline OCR (ML Kit). No network or API keys needed.
+#
+# `build_type: shioriMinified` runs the same test against the R8-minified release build
+# (debug-signed), which is how shiori-release.yml and shiori-preview.yml check R8 before
+# they publish anything.
+
+"on":
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: "Build type to test (debug or shioriMinified)"
+        default: debug
+        type: choice
+        options:
+          - debug
+          - shioriMinified
+  workflow_call:
+    inputs:
+      ref:
+        description: "Commit to test (defaults to the calling workflow's commit)"
+        default: ""
+        type: string
+      build_type:
+        default: shioriMinified
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shiori-smoke-${{ inputs.ref || github.sha }}-${{ inputs.build_type || 'debug' }}
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    name: Emulator smoke test (${{ inputs.build_type || 'debug' }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      BUILD_TYPE: ${{ inputs.build_type || 'debug' }}
+      CMAKE_VERSION: "3.31.6"
+      NDK_VERSION: "29.0.14206865"
+      API_LEVEL: "35"
+    steps:
+      - name: Check build type
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BUILD_TYPE" == debug || "$BUILD_TYPE" == shioriMinified ]] || {
+            echo "build_type must be debug or shioriMinified, got: $BUILD_TYPE" >&2
+            exit 1
+          }
+          echo "TASK_SUFFIX=${BUILD_TYPE^}" >> "$GITHUB_ENV"
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Initialize required submodules
+        shell: bash
+        run: |
+          set -euo pipefail
+          git submodule update --init --recursive third_party/hoshidicts-kotlin-bridge
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager \
+            "platforms;android-37.1" \
+            "build-tools;37.0.0" \
+            "cmake;${CMAKE_VERSION}" \
+            "ndk;${NDK_VERSION}"
+          echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/${NDK_VERSION}" >> "${GITHUB_ENV}"
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+
+      - name: Restore Cargo cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src/main/rust/hoshiepub
+
+      - name: Install cargo-ndk
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v cargo-ndk >/dev/null 2>&1; then
+            cargo install cargo-ndk --locked
+          fi
+
+      - name: Restore Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build app and test APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          # shioriMinified packages only x86_64 here, to match the emulator.
+          ./gradlew --no-daemon --stacktrace \
+            "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8" \
+            "-Pkotlin.daemon.jvmargs=-Xmx3g" \
+            "-PshioriTestBuildType=${BUILD_TYPE}" -PreleaseAbi=x86_64 \
+            "assemble${TASK_SUFFIX}" "assemble${TASK_SUFFIX}AndroidTest"
+          ls -l app/build/outputs/apk/*/ app/build/outputs/apk/androidTest/*/
+
+      - name: Enable KVM
+        shell: bash
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run smoke test on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ env.API_LEVEL }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disk-size: 6000M
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash tools/shiori-smoke-run.sh "${{ env.BUILD_TYPE }}"
+
+      - name: Upload smoke test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shiori-smoke-${{ env.BUILD_TYPE }}
+          path: |
+            app/build/reports/androidTests/
+            app/build/outputs/androidTest-results/
+            app/build/shiori-smoke/
+          if-no-files-found: ignore
+          retention-days: 7

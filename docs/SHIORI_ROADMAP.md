@@ -13,8 +13,8 @@
   - `README.md` (rewritten), `build.gradle.kts`, the CI workflow, the popup JavaScript
 - The manga reader is an island. It has no Anki mining, no reading stats, is not in backups, and ignores Hoshi's e-ink mode.
 - Manga pages are decoded once at screen size (power-of-2 downscale, RGB_565). Zooming in stretches that bitmap, so small furigana and text go soft.
-- Release APK is 62 MB, unminified (R8 is off on purpose until there is a device smoke test).
-- Upstream has no baseline profile (a startup speed-up file).
+- Release APK was 62 MB unminified. Since the emulator smoke test (10 Dec 2026) R8 is on: about 43 MB for arm64.
+- Upstream ships a small hand-written baseline profile (a startup speed-up file, 25 rules). Shiori adds a generated one (10 Dec 2026: about 36,000 rules from cold start, the main tabs, settings, Sentence Translation and the manga library).
 
 ## The rule that keeps us attached
 
@@ -84,7 +84,7 @@ Ask the maintainer before writing code. A "no" just means it stays in Shiori.
 ## Release channels
 
 - **Stable** (`vX.Y.Z-shiori.N`): for Daiwa friends. Only after CI and the smoke test pass.
-- **Preview** (every green `main` build): for you, through the preview channel Hoshi already has (we hid it; point it at Shiori instead).
+- **Preview** (every green `main` build): for you, through the preview channel Hoshi already has, pointed at Shiori (`shiori-preview.yml`, Settings → About → Get latest preview).
 
 ## What I would not do
 

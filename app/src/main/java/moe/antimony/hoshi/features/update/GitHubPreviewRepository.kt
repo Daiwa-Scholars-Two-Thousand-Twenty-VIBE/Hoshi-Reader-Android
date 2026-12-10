@@ -4,6 +4,7 @@ import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
+import moe.antimony.hoshi.shiori.previewApkNames
 import java.time.Instant
 import javax.inject.Inject
 
@@ -49,7 +50,7 @@ internal class GitHubPreviewRepository internal constructor(
         val release = GitHubReleaseJson.parse(item.toString())
         val suffix = release.tagName.removePrefix("apk-preview-")
         val asset = supportedAbis.firstNotNullOfOrNull { abi ->
-            release.assets.singleOrNull { it.name == "Hoshi-Reader-preview-$suffix-$abi.apk" }
+            release.assets.singleOrNull { it.name in previewApkNames(suffix, abi) }
         } ?: return@withContext PreviewLookup.NoCompatibleAsset
         val reference = readGitHubApi("$Api/git/ref/tags/${release.tagName}", apiMirrorPrefixes, client) { body, _ ->
             val obj = Json.parseToJsonElement(body).jsonObject.getValue("object").jsonObject
