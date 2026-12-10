@@ -465,6 +465,7 @@ class TranslationViewModel @Inject constructor(
                 includeSurroundingContext = currentSettings.includeSurroundingContext,
                 targetLanguageCode = currentSettings.targetLanguageCode,
                 endpointUrl = currentSettings.effectiveEndpointUrl,
+                explainInSimpleJapanese = currentSettings.explainInSimpleJapanese,
             )
             val cached = runCatching { cache.get(key) }.getOrNull() ?: return@launch
             if (requestGeneration.get() != generation) return@launch
@@ -499,6 +500,7 @@ class TranslationViewModel @Inject constructor(
                 includeSurroundingContext = currentSettings.includeSurroundingContext,
                 targetLanguageCode = currentSettings.targetLanguageCode,
                 endpointUrl = currentSettings.effectiveEndpointUrl,
+                explainInSimpleJapanese = currentSettings.explainInSimpleJapanese,
             )
             if (!forceRefresh) {
                 val cached = runCatching { cache.get(cacheKey) }.getOrNull()
@@ -523,6 +525,7 @@ class TranslationViewModel @Inject constructor(
                 includeGrammarNotes = currentSettings.includeGrammarNotes,
                 includeSurroundingContext = currentSettings.includeSurroundingContext,
                 targetLanguageCode = currentSettings.targetLanguageCode,
+                explainInSimpleJapanese = currentSettings.explainInSimpleJapanese,
                 onPartial = { partial ->
                     // Partial text arrives on a network thread; drop it once this run is superseded.
                     if (requestGeneration.get() == generation && llmRun.get() == run) {

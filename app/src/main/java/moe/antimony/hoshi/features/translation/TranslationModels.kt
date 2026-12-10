@@ -45,6 +45,8 @@ data class TranslationSettings(
     val targetLanguageCode: String = "en",
     /** Hide translations behind a "Show translation" tap so the reader tries the Japanese first. */
     val tryFirst: Boolean = false,
+    /** Write the AI's grammar notes in やさしい日本語 instead of English. The translation is unchanged. */
+    val explainInSimpleJapanese: Boolean = false,
 ) {
     val activeEncryptedApiKey: String
         get() = when (llmProvider) {

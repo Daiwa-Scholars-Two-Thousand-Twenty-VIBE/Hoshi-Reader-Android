@@ -61,6 +61,8 @@
     <string name="translation_try_first_description">先隐藏译文，点击“显示译文”后才显示，让你先自己读懂日语原文。</string>
     <string name="translation_try_first_prompt">先试着自己理解这句话。</string>
     <string name="translation_show_translation">显示译文</string>
+    <string name="translation_ai_simple_japanese">用简单日语讲解</string>
+    <string name="translation_ai_simple_japanese_description">语法说明改用やさしい日本語（约 JLPT N3 词汇）书写，不再用英语。译文本身保持英语。</string>
     <string name="comic_library_menu_item">打开漫画与 PDF</string>
     <string name="comic_library_title">漫画与 PDF</string>
     <string name="comic_import_action">导入 CBZ / PDF / 图片</string>

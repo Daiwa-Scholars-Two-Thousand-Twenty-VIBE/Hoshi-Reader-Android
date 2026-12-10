@@ -121,6 +121,7 @@ class TranslationCache @Inject constructor(
             includeSurroundingContext: Boolean,
             targetLanguageCode: String,
             endpointUrl: String = "",
+            explainInSimpleJapanese: Boolean = false,
         ): String {
             val digest = MessageDigest.getInstance("SHA-256")
             fun feed(part: String) {
@@ -139,6 +140,8 @@ class TranslationCache @Inject constructor(
             feed(request.sentence.trim())
             if (includeGrammarNotes) {
                 feed(request.selectedWord.trim())
+                // Only the notes change language, so the flag only matters when notes are on.
+                feed(if (explainInSimpleJapanese) "notes:yasashii-ja" else "notes:default")
             }
             if (includeSurroundingContext) {
                 feed(request.precedingContext.joinToString("\n"))

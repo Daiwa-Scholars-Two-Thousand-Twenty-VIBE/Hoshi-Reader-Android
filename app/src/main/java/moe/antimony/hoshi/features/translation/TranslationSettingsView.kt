@@ -221,6 +221,16 @@ internal fun TranslationSettingsView(
                                 },
                             )
                             GroupDivider()
+                            ReaderSheetSwitchRow(
+                                label = stringResource(R.string.translation_ai_simple_japanese),
+                                supportingText = stringResource(R.string.translation_ai_simple_japanese_description),
+                                checked = settings.explainInSimpleJapanese,
+                                enabled = settings.includeGrammarNotes,
+                                onCheckedChange = { simple ->
+                                    viewModel.updateSettings { it.copy(explainInSimpleJapanese = simple) }
+                                },
+                            )
+                            GroupDivider()
                             Column(
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
