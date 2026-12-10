@@ -3,7 +3,7 @@ name: Shiori smoke test
 
 # Boots an Android emulator and runs app/src/androidTest/.../shiori/ShioriSmokeTest:
 # launch, Settings → Advanced → Sentence Translation, the manga library, a generated CBZ
-# opened in the reader and a page turn. No network or API keys needed.
+# opened in the reader, a page turn and offline OCR (ML Kit). No network or API keys needed.
 #
 # `build_type: shioriMinified` runs the same test against the R8-minified release build
 # (debug-signed), which is how shiori-release.yml and shiori-preview.yml check R8 before
