@@ -19,8 +19,9 @@ git diff --stat upstream/main -- . ':!docs' ':!**/features/translation' ':!**/fe
 | `app/src/main/java/moe/antimony/hoshi/features/comic/` | CBZ / image folder / PDF reader, Mokuro, OCR |
 | `app/src/main/java/moe/antimony/hoshi/shiori/` | Shiori Hilt bindings and other glue |
 | `app/src/main/res/values*/strings_shiori.xml` | All Shiori UI text (English + Simplified Chinese) |
-| `app/shiori.gradle` | Package name, app label, minify switch, test build type, extra dependencies |
-| `.github/workflows/shiori-release.yml` | Signed Shiori releases from `vX.Y.Z-shiori.N` tags |
+| `app/shiori.gradle` | Package name, app label, R8 settings, `shioriMinified` build type (minified, debug-signed, for the smoke test), test build type, extra dependencies |
+| `app/shiori-proguard-rules.pro`, `app/shiori-minified-test-rules.pro`, `app/shiori-test-proguard-rules.pro` | R8 rules: Shiori's own (release), test-runner keeps (`shioriMinified` only), the test APK's |
+| `.github/workflows/shiori-release.yml` | Signed, R8-minified Shiori releases from `vX.Y.Z-shiori.N` tags, after the minified smoke test passes |
 | `.github/workflows/upstream-watch.yml` | Weekly upstream merge onto `upstream-sync` + tracking issue |
 | `.github/workflows/shiori-smoke.yml`, `tools/shiori-smoke-run.sh` | Emulator smoke test (debug on every push to `main`; minified before releases) |
 | `app/src/androidTest/java/moe/antimony/hoshi/shiori/` | The smoke test itself (UI Automator, no network) |

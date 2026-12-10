@@ -5,6 +5,14 @@ android {
     // Instrumented tests run against debug unless -PshioriTestBuildType names another build type
     // (tools/shiori-smoke-run.sh and .github/workflows/shiori-smoke.yml use this).
     testBuildType = findProperty("shioriTestBuildType") ?: "debug"
+    if (testBuildType != "debug") {
+        // Upstream's device tests use debug-only fixtures; against other build types only
+        // Shiori's own device tests compile and run.
+        [sourceSets.androidTest.java, sourceSets.androidTest.kotlin].each { set ->
+            set.directories.clear()
+            set.directories.add("src/androidTest/java/moe/antimony/hoshi/shiori")
+        }
+    }
 
     buildTypes {
         debug {
@@ -16,10 +24,39 @@ android {
         release {
             applicationIdSuffix ".shiori"
             manifestPlaceholders["appLabel"] = "Shiori"
-            // Unminified until the emulator smoke test guards R8 (see docs/SHIORI_ROADMAP.md).
-            minifyEnabled false
-            shrinkResources false
+            // R8 is on (upstream's setting). shioriMinified below is minified with the same rules
+            // and the emulator smoke test runs on it before every release and preview.
+            minifyEnabled true
+            shrinkResources true
+            proguardFile "shiori-proguard-rules.pro"
         }
+        // The release build, minified with R8 like release, but debug-signed, with its own
+        // package and test-ready, so the emulator smoke test can run against it:
+        //   tools/shiori-smoke-run.sh shioriMinified   (add -PreleaseAbi=x86_64 on an emulator)
+        shioriMinified {
+            initWith release
+            applicationIdSuffix ".shiori.minified"
+            manifestPlaceholders["appLabel"] = "Shiori Minified"
+            signingConfig signingConfigs.debug
+            minifyEnabled true
+            shrinkResources true
+            matchingFallbacks = ["release"]
+            proguardFile "shiori-minified-test-rules.pro"
+            testProguardFile "shiori-test-proguard-rules.pro"
+        }
+    }
+
+    // Same native libraries as release (Rust is built for -PreleaseAbi by buildRustAndroidRelease).
+    sourceSets {
+        shioriMinified {
+            jniLibs.srcDir(new File(buildDir, "jniLibs/release"))
+        }
+    }
+}
+
+afterEvaluate {
+    tasks.named("preShioriMinifiedBuild") {
+        dependsOn tasks.named("buildRustAndroidRelease")
     }
 }
 

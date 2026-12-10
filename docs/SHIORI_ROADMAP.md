@@ -13,7 +13,7 @@
   - `README.md` (rewritten), `build.gradle.kts`, the CI workflow, the popup JavaScript
 - The manga reader is an island. It has no Anki mining, no reading stats, is not in backups, and ignores Hoshi's e-ink mode.
 - Manga pages are decoded once at screen size (power-of-2 downscale, RGB_565). Zooming in stretches that bitmap, so small furigana and text go soft.
-- Release APK is 62 MB, unminified (R8 is off on purpose until there is a device smoke test).
+- Release APK was 62 MB unminified. Since the emulator smoke test (10 Dec 2026) R8 is on: about 43 MB for arm64.
 - Upstream has no baseline profile (a startup speed-up file).
 
 ## The rule that keeps us attached

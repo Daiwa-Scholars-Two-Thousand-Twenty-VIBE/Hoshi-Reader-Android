@@ -110,6 +110,14 @@ class ShioriSmokeTest {
         if (!device.wait(Until.hasObject(By.text(pageTwo)), PAGE_TIMEOUT_MS)) {
             showReaderChrome(pageTwo)
         }
+
+        // Offline OCR on a box around the page's text. ML Kit finds its parts by reflection,
+        // so this is what breaks first if R8 strips too much.
+        waitFor(By.desc(string("comic_ocr_region_action")), "the OCR region button").click()
+        waitFor(By.text(string("comic_ocr_drag_hint")), "the OCR drag hint")
+        val (width, height) = device.displayWidth to device.displayHeight
+        device.drag(width / 10, height * 3 / 10, width * 9 / 10, height * 7 / 10, DRAG_STEPS)
+        waitFor(By.textContains(PAGE_TEXT.take(2)), "the OCR result \"$PAGE_TEXT\"", OCR_TIMEOUT_MS)
     }
 
     /** The reader hides its bar while reading; a tap in the middle of the page shows it. */
@@ -136,15 +144,16 @@ class ShioriSmokeTest {
     private fun writeCbz(file: File, pages: Int): File {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
-            textSize = 160f
+            textSize = 180f
             textAlign = Paint.Align.CENTER
         }
         ZipOutputStream(file.outputStream().buffered()).use { zip ->
             repeat(pages) { index ->
-                val bitmap = Bitmap.createBitmap(400, 600, Bitmap.Config.ARGB_8888)
+                val bitmap = Bitmap.createBitmap(800, 1200, Bitmap.Config.ARGB_8888)
                 Canvas(bitmap).apply {
                     drawColor(PageColors[index % PageColors.size])
-                    drawText("${index + 1}", 200f, 360f, paint)
+                    drawText(PAGE_TEXT, 400f, 660f, paint)
+                    drawText("${index + 1}", 400f, 1100f, paint)
                 }
                 zip.putNextEntry(ZipEntry("%03d.png".format(index + 1)))
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, zip)
@@ -213,6 +222,9 @@ class ShioriSmokeTest {
         private const val UI_TIMEOUT_MS = 15_000L
         private const val IMPORT_TIMEOUT_MS = 30_000L
         private const val UPDATE_PROMPT_WAIT_MS = 2_000L
+        private const val OCR_TIMEOUT_MS = 45_000L
+        private const val DRAG_STEPS = 30
+        private const val PAGE_TEXT = "日本語"
         private const val PAGE_TIMEOUT_MS = 3_000L
         private const val SCROLL_SETTLE_MS = 1_000L
         private const val MAX_SCROLLS = 8
