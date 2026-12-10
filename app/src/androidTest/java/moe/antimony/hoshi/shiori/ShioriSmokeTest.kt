@@ -92,15 +92,14 @@ class ShioriSmokeTest {
         val cbz = writeCbz(File(context.cacheDir, "$title.cbz"), pages = 3)
         answerFilePicker(Uri.fromFile(cbz))
 
+        // Manga import through the bookshelf's normal Import files button, like EPUBs.
         waitFor(By.desc(string("bookshelf_add_to_library")), "the add (+) button").click()
-        waitFor(By.text(string("comic_library_menu_item")), "the Open Manga & PDFs menu item").click()
-        waitFor(By.text(string("comic_library_title")), "the manga library")
-        val importLabel = string("comic_import_action")
-        waitFor(By.desc(importLabel), "the import button").click()
+        waitFor(By.text(string("bookshelf_import_files")), "the Import files menu item").click()
 
-        // New imports go to the top of the list; earlier local runs can leave it scrolled down.
+        // The CBZ shows on the main bookshelf, in the Manga & PDFs shelf.
         device.wait(Until.hasObject(By.text(title)), IMPORT_TIMEOUT_MS)
-        scrollTo(By.text(title), "the imported CBZ in the library", Direction.UP).click()
+        scrollTo(By.text(string("comic_library_title")), "the Manga & PDFs shelf")
+        scrollTo(By.text(title), "the imported CBZ on the bookshelf").click()
         val pageOne = string("comic_page_progress", 1, 3)
         val pageTwo = string("comic_page_progress", 2, 3)
         showReaderChrome(pageOne)
@@ -128,10 +127,10 @@ class ShioriSmokeTest {
     }
 
     private fun answerFilePicker(uri: Uri) {
-        // The library opens ACTION_OPEN_DOCUMENT. Answer it in-process, as if the file was picked.
+        // The bookshelf opens ACTION_GET_CONTENT. Answer it in-process, as if the file was picked.
         val monitor = object : Instrumentation.ActivityMonitor() {
             override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? =
-                if (intent.action == Intent.ACTION_OPEN_DOCUMENT) {
+                if (intent.action == Intent.ACTION_GET_CONTENT) {
                     Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(uri))
                 } else {
                     null

@@ -171,6 +171,7 @@ private fun ProcessTextLookupOverlay(
     onClose: () -> Unit,
 ) {
     var popups by remember(query) { mutableStateOf<List<LookupPopupItem>>(emptyList()) }
+    val shioriComicMining = moe.antimony.hoshi.features.comic.rememberComicMiningContext() // Shiori: manga sentence, title, picture
     var popupHistories by remember(query) { mutableStateOf<Map<String, ReaderPopupHistoryCounts>>(emptyMap()) }
     var error by remember(query) { mutableStateOf<Throwable?>(null) }
     var ankiOperationError by remember(query) { mutableStateOf<Throwable?>(null) }
@@ -276,7 +277,7 @@ private fun ProcessTextLookupOverlay(
                 )
             }
         }.onSuccess { popup ->
-            popups = listOf(popup)
+            popups = listOf(moe.antimony.hoshi.features.comic.ComicLookupExtras.applyTo(popup, shioriComicMining, query)) // Shiori
         }.onFailure {
             error = it
             onClose()

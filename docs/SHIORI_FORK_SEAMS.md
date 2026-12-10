@@ -43,10 +43,13 @@ Resolve conflicts by taking upstream's version and re-adding the Shiori hook.
 | `build.gradle.kts` (root) | `id("androidx.baselineprofile") version "1.5.0" apply false` |
 | `res/values*/strings.xml` | `app_name` = Shiori; `about_update_check_github` says Shiori |
 | `res/drawable/ic_launcher_*.xml`, `ic_stat_hoshi.xml` | 栞 icon |
-| `navigation/AppRoute.kt` | `ComicLibraryRoute`, `ComicReaderRoute` (sealed interface, cannot live elsewhere) |
-| `navigation/AppShell.kt` | `openComicLibrary()`, the two comic routes, `onOpenComics` pass-through, Shiori issue URL |
-| `navigation/MainShellSceneDecorator.kt` | Comic routes count as Books tab |
-| `features/bookshelf/BookshelfView.kt`, `BookshelfHomeControls.kt` | `onOpenComics` parameter and the "Open Manga & PDFs" menu item |
+| `navigation/AppRoute.kt` | `ComicReaderRoute` (sealed interface, cannot live elsewhere) |
+| `navigation/AppShell.kt` | `openComic()`, the comic reader route, `onOpenComic` pass-through, Shiori issue URL |
+| `navigation/MainShellSceneDecorator.kt` | The comic reader route counts as Books tab |
+| `features/bookshelf/BookshelfView.kt` | One library (about 25 lines, all marked `// Shiori`): `onOpenComic` parameter, `rememberComicShelfState`, the "Manga & PDFs" shelf line in the home grid, `emptyLibrary` also checks comics, the file and folder importers route comic picks through `ComicShelfState` (the folder importer's EPUB call is wrapped in an `importEpubs` lambda), and the picker MIME types add `ComicImportRouting.pickerMimeTypes`. Logic lives in `features/comic/ComicShelf*.kt` and `ComicImportRouting.kt` |
+| `di/HoshiBindingsModule.kt` | One line: `StatisticsRepository` is bound to `shiori/ShioriStatisticsRepository`, which wraps upstream's `AndroidStatisticsRepository` and adds manga reading sessions (`Comics/statistics/`) |
+| `features/dictionary/ProcessTextLookupActivity.kt` | Manga mining (2 lines, marked `// Shiori`): `rememberComicMiningContext()` reads the comic reader's intent extras, and the first popup goes through `ComicLookupExtras.applyTo` so a mined card gets the bubble as `{sentence}`, the book title as `{document-title}` and the cropped bubble as `{book-cover}`. Logic lives in `features/comic/ComicAnkiMining.kt` |
+| `features/backup/HoshiBackupRepository.kt` | Manga in Books backups (3 lines, marked `// Shiori`): a `ComicBackup` constructor parameter (defaults to `ComicBackup.standalone(filesDir, ioDispatcher)` for the file-only constructors), one call after `exportBooksFolder` and one after `reconcileRestoredBookMetadata`. The comic library travels as one regular root-level file (`shiori_comics.zip`, entry comment `moe.antimony.hoshi.shiori.comics.v1`), so upstream builds restore the EPUBs and leave that file in `Books/`. Logic lives in `features/comic/ComicBackup.kt` |
 | `features/settings/AdvancedSettingsView.kt` | Sentence Translation settings row and destination |
 | `features/reader/ReaderWebView.kt` | Translation view model, `TranslateSentence` bridge message, translation sheet (its callbacks, including `onRevealTranslation` for "Try first") |
 | `features/reader/ReaderLookupPopupBridge.kt`, `ReaderLookupPopupLayer.kt` | `translateVisible` / `translateAvailable` flags, `translateSentence` message |
@@ -69,3 +72,8 @@ resort: prefer a Shiori-owned file plus a one-line call.
 | `ReaderSettingsRepository`, `ReaderSettings` (`volumeKeysTurnPages`, `reverseVolumeKeyDirection`, `pageSwipeThresholdPx`) | Comic reader: page keys, volume keys and swipes follow Hoshi's EPUB settings |
 | `readerHardwareKeyEventForKeyEvent`, `ReaderSwipeGestureTracker`, `readerNavigationDirectionForSwipe` | `features/comic/ComicReaderInput.kt` |
 | `ReaderBottomPanel`, `ReaderSheetSliderRow`, `ReaderSheetSwitchRow`, `LocalHoshiEInkMode` | Comic reader sheets and e-ink mode |
+| `BookshelfSectionHeader`, `BookCoverCard`, `BookCoverSource`, `BookActionItem`, `BookImportItem`, `bookshelfProgressText`, `MainShellLayoutSpec`, `BookshelfCoverMode`, `BookSortOption`, `HoshiMenuPopup`, `HoshiMenuGroup`, `SafImportDirectoryScanner` | `features/comic/ComicShelf*.kt` (the Manga & PDFs shelf and import routing) |
+| `ReaderStatisticsTracker`, `ReaderStatisticsClock`, `ReadingSession(s)`, `StatisticsDay`, `Timestamped`, `isReaderMatchableCodePoint` | `features/comic/ComicReadingStatistics.kt`, `ComicStatisticsStore.kt` (manga sessions use upstream's tracker and file format) |
+| `StatisticsRepository`, `AndroidStatisticsRepository`, `StatisticsSnapshot`, `StatisticsDayAggregate`, `StatisticsBookContribution`, `StatisticsBookRecords` | `shiori/ShioriStatisticsRepository.kt` |
+| `ProcessTextLookupActivity`, `LookupPopupItem`, `LookupPopupState`, `AnkiMiningContext` (`sentence`, `sentenceOffset`, `documentTitle`, `coverPath`) | `features/comic/ComicAnkiMining.kt` (manga cards go through Hoshi's own Anki pipeline and field mapping) |
+| `HoshiBackupRepository` (Books export and restore flow), `remapBooksRestoreEntryName` | `features/comic/ComicBackup.kt` |

@@ -71,12 +71,9 @@
     <string name="translation_error_timeout">AI 响应超时，请重试。</string>
     <string name="translation_error_not_found">未找到该模型或接口地址。请在设置中检查模型名称和 URL。</string>
     <string name="translation_error_refused">模型拒绝翻译这句话。</string>
-    <string name="comic_library_menu_item">打开漫画与 PDF</string>
     <string name="comic_library_title">漫画与 PDF</string>
-    <string name="comic_import_action">导入 CBZ / PDF / 图片</string>
-    <string name="comic_import_folder_action">导入图片文件夹</string>
-    <string name="comic_library_empty_title">暂无漫画或 PDF</string>
-    <string name="comic_library_empty_hint">支持导入 .cbz 压缩包、.pdf 书籍或 JPG/PNG/WebP 图片文件夹。自动关联 .mokuro 文件点击气泡查词，或框选区域进行离线 ML Kit 与视觉 AI OCR。</string>
+    <string name="comic_importing">正在导入漫画与 PDF…</string>
+    <string name="comic_import_failed">漫画导入失败</string>
     <string name="comic_delete_title">删除此漫画或 PDF？</string>
     <string name="comic_delete_confirm">将从设备中移除“%1$s”及其本地阅读进度？</string>
     <string name="comic_page_progress">第 %1$d / %2$d 页</string>
