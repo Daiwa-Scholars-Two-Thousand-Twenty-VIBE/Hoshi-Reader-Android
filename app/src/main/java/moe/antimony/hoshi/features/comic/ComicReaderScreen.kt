@@ -111,6 +111,19 @@ internal fun ComicReaderScreen(
 ) {
     val state by viewModel.readerState.collectAsStateWithLifecycle()
     val translationSettings by viewModel.translationSettings.collectAsStateWithLifecycle()
+    val comicSettings by viewModel.comicSettings.collectAsStateWithLifecycle()
+    val eink = rememberComicEinkRefresh(
+        settings = comicSettings,
+        shownPage = state.currentPage.takeIf { state.pageBitmap != null },
+    )
+    val turnNext = {
+        eink.beforePageTurn()
+        viewModel.nextPage()
+    }
+    val turnPrevious = {
+        eink.beforePageTurn()
+        viewModel.previousPage()
+    }
     val currentState by rememberUpdatedState(state)
 
     LaunchedEffect(comicId) {
@@ -132,11 +145,11 @@ internal fun ComicReaderScreen(
             }
             when (event.keyCode) {
                 KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_VOLUME_DOWN -> {
-                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) viewModel.nextPage()
+                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) turnNext()
                     true
                 }
                 KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_VOLUME_UP -> {
-                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) viewModel.previousPage()
+                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) turnPrevious()
                     true
                 }
                 else -> false
@@ -253,8 +266,8 @@ internal fun ComicReaderScreen(
                                         val fractionX = offset.x / size.width.coerceAtLeast(1)
                                         val isRtl = book?.readingDirection != ComicReadingDirection.Ltr
                                         when {
-                                            fractionX < 0.28f -> if (isRtl) viewModel.nextPage() else viewModel.previousPage()
-                                            fractionX > 0.72f -> if (isRtl) viewModel.previousPage() else viewModel.nextPage()
+                                            fractionX < 0.28f -> if (isRtl) turnNext() else turnPrevious()
+                                            fractionX > 0.72f -> if (isRtl) turnPrevious() else turnNext()
                                             else -> viewModel.toggleChrome()
                                         }
                                     },
@@ -263,6 +276,7 @@ internal fun ComicReaderScreen(
                             .pointerInput(state.ocrSelectionMode, imageBounds, containerWidthPx, containerHeightPx) {
                                 if (state.ocrSelectionMode) return@pointerInput
                                 detectTransformGestures { _, panChange, zoomChange, _ ->
+                                    eink.onPanZoom()
                                     val nextZoom = (zoom * zoomChange).coerceIn(1f, 3.5f)
                                     zoom = nextZoom
                                     val maxX = ((imageBounds.width * nextZoom - containerWidthPx) / 2f).coerceAtLeast(0f)
@@ -542,7 +556,10 @@ internal fun ComicReaderScreen(
                                 Slider(
                                     value = sliderPage,
                                     onValueChange = { sliderPage = it },
-                                    onValueChangeFinished = { viewModel.goToPage(sliderPage.roundToInt()) },
+                                    onValueChangeFinished = {
+                                        eink.beforePageTurn()
+                                        viewModel.goToPage(sliderPage.roundToInt())
+                                    },
                                     valueRange = 0f..(book.pageCount - 1).toFloat(),
                                 )
                             }
@@ -554,6 +571,9 @@ internal fun ComicReaderScreen(
                 if (state.displaySheetVisible) {
                     ComicDisplaySheet(
                         state = state,
+                        settings = comicSettings,
+                        showEinkRefresh = OnyxEinkPanel.isSupported || comicSettings.einkRefreshControl,
+                        onSettingsChange = viewModel::updateComicSettings,
                         onPreviewTone = viewModel::previewPageTone,
                         onCommitTone = viewModel::commitPageTone,
                         onToneForBookOnly = viewModel::setToneForBookOnly,

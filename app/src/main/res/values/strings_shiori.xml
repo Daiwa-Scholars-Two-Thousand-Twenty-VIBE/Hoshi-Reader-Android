@@ -88,4 +88,11 @@
     <string name="comic_tone_book_only">Only this book</string>
     <string name="comic_tone_book_only_hint">Off: every book shares the same contrast and gamma.</string>
     <string name="comic_tone_reset">Reset</string>
+    <string name="comic_eink_section">Boox e-ink refresh</string>
+    <string name="comic_eink_refresh_control">Refresh control</string>
+    <string name="comic_eink_refresh_control_hint">Fast refresh while panning and zooming, and a full refresh now and then to clear ghosting. Experimental.</string>
+    <string name="comic_eink_full_refresh_every">Full refresh every N page turns</string>
+    <string name="comic_eink_full_refresh_never">Never</string>
+    <string name="comic_eink_fast_page_turns">Fast page turns</string>
+    <string name="comic_eink_fast_page_turns_hint">Show the next page with the fast refresh first, then redraw its grey tones.</string>
 </resources>

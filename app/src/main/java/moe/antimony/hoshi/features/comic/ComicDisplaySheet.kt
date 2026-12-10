@@ -11,22 +11,30 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.util.Locale
+import kotlin.math.roundToInt
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.features.reader.ReaderBottomPanel
 import moe.antimony.hoshi.features.reader.ReaderSheetSliderRow
 import moe.antimony.hoshi.features.reader.ReaderSheetSwitchRow
 import moe.antimony.hoshi.features.reader.readerSheetStyle
 
-/** Page display options for the comic reader: contrast and gamma. */
+/** Page display options for the comic reader: contrast, gamma and Boox refresh control. */
 @Composable
 internal fun ComicDisplaySheet(
     state: ComicReaderUiState,
+    settings: ComicReaderSettings,
+    showEinkRefresh: Boolean,
+    onSettingsChange: ((ComicReaderSettings) -> ComicReaderSettings) -> Unit,
     onPreviewTone: (ComicPageTone) -> Unit,
     onCommitTone: (ComicPageTone) -> Unit,
     onToneForBookOnly: (Boolean) -> Unit,
@@ -94,8 +102,56 @@ internal fun ComicDisplaySheet(
                 onCheckedChange = onToneForBookOnly,
                 supportingText = stringResource(R.string.comic_tone_book_only_hint),
             )
+            if (showEinkRefresh) {
+                ComicSheetSectionTitle(stringResource(R.string.comic_eink_section))
+                ReaderSheetSwitchRow(
+                    label = stringResource(R.string.comic_eink_refresh_control),
+                    checked = settings.einkRefreshControl,
+                    onCheckedChange = { on -> onSettingsChange { it.copy(einkRefreshControl = on) } },
+                    supportingText = stringResource(R.string.comic_eink_refresh_control_hint),
+                )
+                if (settings.einkRefreshControl) {
+                    var every by remember(settings.einkFullRefreshEvery) {
+                        mutableFloatStateOf(settings.einkFullRefreshEvery.toFloat())
+                    }
+                    val everyValue = every.roundToInt()
+                    ReaderSheetSliderRow(
+                        label = stringResource(R.string.comic_eink_full_refresh_every),
+                        valueText = if (everyValue == 0) {
+                            stringResource(R.string.comic_eink_full_refresh_never)
+                        } else {
+                            everyValue.toString()
+                        },
+                        value = every,
+                        range = 0f..ComicReaderSettings.MAX_FULL_REFRESH_EVERY.toFloat(),
+                        steps = ComicReaderSettings.MAX_FULL_REFRESH_EVERY - 1,
+                        onValueChange = { every = it },
+                        onValueChangeFinished = {
+                            val pages = every.roundToInt()
+                            onSettingsChange { it.copy(einkFullRefreshEvery = pages) }
+                        },
+                        showTicks = false,
+                    )
+                    ReaderSheetSwitchRow(
+                        label = stringResource(R.string.comic_eink_fast_page_turns),
+                        checked = settings.einkFastPageTurns,
+                        onCheckedChange = { on -> onSettingsChange { it.copy(einkFastPageTurns = on) } },
+                        supportingText = stringResource(R.string.comic_eink_fast_page_turns_hint),
+                    )
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun ComicSheetSectionTitle(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp),
+    )
 }
 
 private fun formatToneValue(value: Float): String = String.format(Locale.ROOT, "%.2f", value)

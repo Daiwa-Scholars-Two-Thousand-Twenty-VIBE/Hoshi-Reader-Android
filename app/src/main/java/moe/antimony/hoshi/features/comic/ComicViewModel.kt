@@ -108,6 +108,8 @@ internal class ComicViewModel @Inject constructor(
     private val _libraryError = MutableStateFlow<String?>(null)
     val libraryError: StateFlow<String?> = _libraryError.asStateFlow()
 
+    val comicSettings: StateFlow<ComicReaderSettings> = comicSettingsStore.settings
+
     private val _readerState = MutableStateFlow(ComicReaderUiState())
     val readerState: StateFlow<ComicReaderUiState> = _readerState.asStateFlow()
 
@@ -137,6 +139,7 @@ internal class ComicViewModel @Inject constructor(
 
     init {
         refreshLibrary()
+        viewModelScope.launch { runCatching { comicSettingsStore.load() } }
     }
 
     fun coverFile(entry: ComicBookEntry) = comicRepository.coverFile(entry)
@@ -334,6 +337,10 @@ internal class ComicViewModel @Inject constructor(
             val updated = comicRepository.updateReaderPreferences(book.id, fitMode = next) ?: return@launch
             _readerState.update { it.copy(book = updated) }
         }
+    }
+
+    fun updateComicSettings(transform: (ComicReaderSettings) -> ComicReaderSettings) {
+        viewModelScope.launch { comicSettingsStore.update(transform) }
     }
 
     fun toggleDisplaySheet() {

@@ -19,7 +19,18 @@ import moe.antimony.hoshi.di.IoDispatcher
 @Serializable
 data class ComicReaderSettings(
     val pageTone: ComicPageTone = ComicPageTone(),
-)
+    /** Onyx Boox only: fast waveform while panning/zooming and periodic full refreshes. */
+    val einkRefreshControl: Boolean = false,
+    /** Full (flashing) refresh every N page turns; 0 never. */
+    val einkFullRefreshEvery: Int = DEFAULT_FULL_REFRESH_EVERY,
+    /** Also use the fast waveform for page turns, then redraw the page in full grey quality. */
+    val einkFastPageTurns: Boolean = false,
+) {
+    companion object {
+        const val DEFAULT_FULL_REFRESH_EVERY = 8
+        const val MAX_FULL_REFRESH_EVERY = 30
+    }
+}
 
 /**
  * Stores [ComicReaderSettings] as a small JSON file next to the comic index, so the comic
