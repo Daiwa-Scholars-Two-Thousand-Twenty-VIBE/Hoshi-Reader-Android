@@ -25,6 +25,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import moe.antimony.hoshi.epub.BookStatisticsStore
+import moe.antimony.hoshi.epub.ReadingSessions
+import moe.antimony.hoshi.epub.StatisticsDay
+import moe.antimony.hoshi.features.comic.ComicStatisticsStore
 
 /** Hoshi's reading statistics (novels, and manga once they record there) as dated sessions. */
 internal fun interface ReadingSessionsSource {
@@ -34,14 +37,28 @@ internal fun interface ReadingSessionsSource {
 @Singleton
 internal class HoshiReadingSessionsSource @Inject constructor(
     private val statisticsStore: BookStatisticsStore,
+    private val comicStatistics: ComicStatisticsStore,
 ) : ReadingSessionsSource {
-    override suspend fun sessions(): List<DatedSession> =
-        statisticsStore.loadSnapshot().books.flatMap { book ->
+    override suspend fun sessions(): List<DatedSession> {
+        val books = statisticsStore.loadSnapshot().books.flatMap { book ->
             book.days.flatMap { day ->
                 day.sessions.mapNotNull { (id, record) -> record.value?.let { DatedSession(day.date, id, it) } }
             }
         }
+        // Manga sessions live in Shiori's own store, grouped into days with Hoshi's reset time.
+        val comics = runCatching {
+            val resetMinutes = comicStatistics.resetMinutes()
+            comicStatistics.loadAll().flatMap { book -> comicDatedSessions(book.sessions, resetMinutes) }
+        }.getOrDefault(emptyList())
+        return books + comics
+    }
 }
+
+/** Comic sessions as dated sessions; ids are prefixed so they can never collide with EPUB session ids. */
+internal fun comicDatedSessions(sessions: ReadingSessions, resetMinutes: Int, zone: ZoneId = ZoneId.systemDefault()): List<DatedSession> =
+    sessions.mapNotNull { (id, record) ->
+        record.value?.let { DatedSession(StatisticsDay.date(it.startedAt, resetMinutes, zone), "comic:$id", it) }
+    }
 
 /** Runs syncs one at a time and records the outcome for the settings screen. */
 @Singleton

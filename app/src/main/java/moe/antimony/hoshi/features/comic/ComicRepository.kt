@@ -326,12 +326,7 @@ class ComicRepository @Inject constructor(
             FileOutputStream(targetFile).use { output ->
                 input.copyTo(output, bufferSize = 64 * 1024)
             }
-            val title = displayName
-                .substringAfterLast('/')
-                .substringAfterLast('\\')
-                .substringBeforeLast('.')
-                .trim()
-                .ifBlank { "Untitled" }
+            val title = comicTitleFromFileName(displayName)
             var mokuroFileName: String? = null
             val pageCount: Int
             val coverFileName: String?
@@ -858,3 +853,15 @@ class ComicRepository @Inject constructor(
         }
     }
 }
+
+/** Book title from an imported file name; drops the extension and shiori-mokuro's `.mokuro` tag. */
+internal fun comicTitleFromFileName(displayName: String): String =
+    displayName
+        .substringAfterLast('/')
+        .substringAfterLast('\\')
+        .substringBeforeLast('.')
+        .trim()
+        .removeSuffix(".mokuro")
+        .removeSuffix(".MOKURO")
+        .trim()
+        .ifBlank { "Untitled" }
