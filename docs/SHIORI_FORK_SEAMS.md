@@ -45,7 +45,7 @@ Resolve conflicts by taking upstream's version and re-adding the Shiori hook.
 | `assets/hoshi-web/popup/reader-popup-host.js` (+ `icons/translate.svg`) | Translate button in the popup action bar |
 | `features/update/GitHubReleaseUpdateRepository.kt` | Shiori repo URL, `-shiori.N` versions, `Shiori-v*.apk` assets |
 | `features/update/GitHubPreviewRepository.kt`, `AboutView.kt`, `BuildCommit.kt` | Shiori repo URLs; upstream preview channel hidden |
-| `.github/workflows/android-ci.yml` | Uploads the `shiori-apk` artifact |
+| `.github/workflows/android-ci.yml` | Uploads the `shiori-apk` artifact; Gradle heap 6 GB + Kotlin daemon 3 GB (the 4 GB heap ran out in `:app:packageDebug`) |
 | `.github/workflows/release-apk.yml` | Gated to the upstream repo (Shiori uses `shiori-release.yml`) |
 | Tests: `AdvancedSettingsRowsTest`, `MainShellSceneDecoratorTest`, `GitHubReleaseUpdateRepositoryTest`, diagnostics tests, `reader-popup-host.test.mjs` | Match the hooks above |
 

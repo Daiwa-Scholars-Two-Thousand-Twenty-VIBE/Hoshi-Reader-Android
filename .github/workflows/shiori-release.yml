@@ -139,7 +139,8 @@ jobs:
         run: |
           set -euo pipefail
           ./gradlew --no-daemon --stacktrace \
-            "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+            "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8" \
+            "-Pkotlin.daemon.jvmargs=-Xmx3g" \
             assembleRelease \
             "-PreleaseAbi=${ABI}" \
             "-PreleaseVersionName=${VERSION_NAME}" \
