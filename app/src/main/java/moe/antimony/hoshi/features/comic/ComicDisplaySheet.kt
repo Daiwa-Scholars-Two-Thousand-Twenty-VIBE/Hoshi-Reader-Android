@@ -60,7 +60,7 @@ internal fun ComicDisplaySheet(
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = onResetTone) {
-                Text(stringResource(R.string.comic_tone_reset))
+                Text(stringResource(R.string.action_reset))
             }
         }
         Column(
@@ -102,7 +102,7 @@ internal fun ComicDisplaySheet(
                 onCheckedChange = onToneForBookOnly,
                 supportingText = stringResource(R.string.comic_tone_book_only_hint),
             )
-            ComicSheetSectionTitle(stringResource(R.string.comic_layout_section))
+            ComicSheetSectionTitle(stringResource(R.string.reader_appearance_layout))
             ReaderSheetSwitchRow(
                 label = stringResource(R.string.comic_layout_spreads),
                 checked = settings.twoPageSpreads,
@@ -137,7 +137,7 @@ internal fun ComicDisplaySheet(
                     ReaderSheetSliderRow(
                         label = stringResource(R.string.comic_eink_full_refresh_every),
                         valueText = if (everyValue == 0) {
-                            stringResource(R.string.comic_eink_full_refresh_never)
+                            stringResource(R.string.dictionary_last_update_never)
                         } else {
                             everyValue.toString()
                         },

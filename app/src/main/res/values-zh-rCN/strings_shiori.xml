@@ -87,15 +87,12 @@
     <string name="comic_tone_gamma_hint">提高伽马值会加深灰色调，但不会让白色变灰。有助于在墨水屏上阅读较淡的扫描页。</string>
     <string name="comic_tone_book_only">仅限本书</string>
     <string name="comic_tone_book_only_hint">关闭时，所有书共用同一对比度和伽马值。</string>
-    <string name="comic_tone_reset">重置</string>
     <string name="comic_eink_section">文石墨水屏刷新</string>
     <string name="comic_eink_refresh_control">刷新控制</string>
     <string name="comic_eink_refresh_control_hint">平移和缩放时使用快速刷新，并定期全屏刷新以清除残影。实验性功能。</string>
     <string name="comic_eink_full_refresh_every">每翻 N 页全屏刷新一次</string>
-    <string name="comic_eink_full_refresh_never">从不</string>
     <string name="comic_eink_fast_page_turns">快速翻页</string>
     <string name="comic_eink_fast_page_turns_hint">先用快速刷新显示下一页，再重绘其灰度。</string>
-    <string name="comic_layout_section">布局</string>
     <string name="comic_layout_spreads">横屏时双页显示</string>
     <string name="comic_layout_spreads_hint">按本书的阅读方向并排显示对开页。宽页单独显示。</string>
     <string name="comic_layout_auto_crop">裁剪白边</string>

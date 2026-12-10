@@ -271,7 +271,9 @@ internal class ComicViewModel @Inject constructor(
             if (pageLoadGeneration.get() != gen) return@launch
             activeMokuro = mokuro
             activeCbzEntries = entries
-            decoderPool = ComicPageDecoderPool(maxOpen = MAX_OPEN_PAGE_DECODERS) { pageIndex ->
+            // Each PDF decoder holds its own PdfRenderer document, so keep fewer of them open.
+            val maxOpen = if (entry.format == ComicFormat.Pdf) MAX_OPEN_PDF_DECODERS else MAX_OPEN_PAGE_DECODERS
+            decoderPool = ComicPageDecoderPool(maxOpen = maxOpen) { pageIndex ->
                 comicRepository.openPageDecoder(entry, pageIndex)
             }
             _readerState.value = ComicReaderUiState(
@@ -1037,6 +1039,7 @@ internal class ComicViewModel @Inject constructor(
 
     private companion object {
         const val MAX_OPEN_PAGE_DECODERS = 4
+        const val MAX_OPEN_PDF_DECODERS = 2
         const val PAGE_CACHE_BYTES = 24 * 1024 * 1024
         const val TILE_RECYCLE_DELAY_MS = 1_000L
     }
