@@ -25,3 +25,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "Hoshi Reader"
 include(":app")
+// Shiori: Baseline Profile generator (see baselineprofile/build.gradle.kts).
+include(":baselineprofile")

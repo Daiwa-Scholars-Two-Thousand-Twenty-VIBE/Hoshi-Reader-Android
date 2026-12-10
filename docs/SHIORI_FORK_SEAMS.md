@@ -27,6 +27,8 @@ git diff --stat upstream/main -- . ':!docs' ':!**/features/translation' ':!**/fe
 | `app/src/androidTest/java/moe/antimony/hoshi/shiori/` | The smoke test itself (UI Automator, no network) |
 | `.github/workflows/shiori-preview.yml`, `tools/shiori-publish-preview.py` | Signed rolling preview prerelease after each green push to `main` |
 | `tools/shiori_version.py`, `tools/tests/test_shiori_*.py` | Release and preview versionName/versionCode, and their tests |
+| `baselineprofile/` | Baseline Profile generator module (`./gradlew :app:generateReleaseBaselineProfile -PreleaseAbi=x86_64` with an emulator running) |
+| `app/src/release/generated/baselineProfiles/` | The generated profile (upstream's hand-written one in `app/src/release/baselineProfiles/` stays untouched) |
 | `docs/SHIORI_*.md`, `docs/images/shiori/` | Shiori docs and images |
 
 ## Hooks in upstream files
@@ -37,6 +39,8 @@ Resolve conflicts by taking upstream's version and re-adding the Shiori hook.
 | --- | --- |
 | `README.md` | Fully Shiori's. `merge=ours` in `.gitattributes` (needs `git config merge.ours.driver true`) |
 | `app/build.gradle.kts` | One line at the end: `apply(from = "shiori.gradle")` |
+| `settings.gradle.kts` | `include(":baselineprofile")` |
+| `build.gradle.kts` (root) | `id("androidx.baselineprofile") version "1.5.0" apply false` |
 | `res/values*/strings.xml` | `app_name` = Shiori; `about_update_check_github` says Shiori |
 | `res/drawable/ic_launcher_*.xml`, `ic_stat_hoshi.xml` | 栞 icon |
 | `navigation/AppRoute.kt` | `ComicLibraryRoute`, `ComicReaderRoute` (sealed interface, cannot live elsewhere) |

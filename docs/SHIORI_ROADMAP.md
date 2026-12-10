@@ -14,7 +14,7 @@
 - The manga reader is an island. It has no Anki mining, no reading stats, is not in backups, and ignores Hoshi's e-ink mode.
 - Manga pages are decoded once at screen size (power-of-2 downscale, RGB_565). Zooming in stretches that bitmap, so small furigana and text go soft.
 - Release APK was 62 MB unminified. Since the emulator smoke test (10 Dec 2026) R8 is on: about 43 MB for arm64.
-- Upstream has no baseline profile (a startup speed-up file).
+- Upstream ships a small hand-written baseline profile (a startup speed-up file, 25 rules). Shiori adds a generated one (10 Dec 2026: about 36,000 rules from cold start, the main tabs, settings, Sentence Translation and the manga library).
 
 ## The rule that keeps us attached
 
