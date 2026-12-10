@@ -69,6 +69,7 @@ class TranslationViewModel @Inject constructor(
 
     private val requestGeneration = AtomicLong(0)
     private val userRequestedLlmGeneration = AtomicLong(-1L)
+    private val llmRun = AtomicLong(0)
     private var contextJob: Job? = null
     private var offlineJob: Job? = null
     private var llmJob: Job? = null
@@ -96,18 +97,16 @@ class TranslationViewModel @Inject constructor(
         contextJob?.cancel()
         offlineJob?.cancel()
         llmJob?.cancel()
-        _sheetState.value = SentenceTranslationUiState(
+        _sheetState.value = SentenceTranslationUiState.opened(
             request = baseRequest,
-            offlineState = TranslationSectionState.Loading,
-            llmState = TranslationSectionState.Idle,
+            tryFirst = settings.value.tryFirst,
             offlineModelDownloading = _offlineModelStatus.value == OfflineModelStatus.Downloading,
-            showContext = false,
         )
         contextJob = viewModelScope.launch {
             val currentSettings = runCatching { settingsRepository.current() }.getOrDefault(settings.value)
             if (requestGeneration.get() != generation) return@launch
             _sheetState.update { state ->
-                state.copy(
+                state.withTryFirst(currentSettings.tryFirst).copy(
                     offlineState = if (currentSettings.offlineEnabled) TranslationSectionState.Loading else TranslationSectionState.Idle,
                     llmState = when {
                         !currentSettings.hasApiKey -> TranslationSectionState.NotConfigured
@@ -134,6 +133,7 @@ class TranslationViewModel @Inject constructor(
                     baseRequest.copy(
                         precedingContext = surrounding.preceding,
                         followingContext = surrounding.following,
+                        chapterPassage = surrounding.passage,
                     )
                 } catch (error: CancellationException) {
                     throw error
@@ -159,18 +159,16 @@ class TranslationViewModel @Inject constructor(
         contextJob?.cancel()
         offlineJob?.cancel()
         llmJob?.cancel()
-        _sheetState.value = SentenceTranslationUiState(
+        _sheetState.value = SentenceTranslationUiState.opened(
             request = cleaned,
-            offlineState = TranslationSectionState.Loading,
-            llmState = TranslationSectionState.Idle,
+            tryFirst = settings.value.tryFirst,
             offlineModelDownloading = _offlineModelStatus.value == OfflineModelStatus.Downloading,
-            showContext = false,
         )
         contextJob = viewModelScope.launch {
             val currentSettings = runCatching { settingsRepository.current() }.getOrDefault(settings.value)
             if (requestGeneration.get() != generation) return@launch
             _sheetState.update { state ->
-                state.copy(
+                state.withTryFirst(currentSettings.tryFirst).copy(
                     offlineState = if (currentSettings.offlineEnabled) TranslationSectionState.Loading else TranslationSectionState.Idle,
                     llmState = when {
                         !currentSettings.hasApiKey -> TranslationSectionState.NotConfigured
@@ -206,6 +204,10 @@ class TranslationViewModel @Inject constructor(
         offlineJob?.cancel()
         llmJob?.cancel()
         _sheetState.value = SentenceTranslationUiState()
+    }
+
+    fun revealTranslation() {
+        _sheetState.update { it.reveal() }
     }
 
     fun toggleContextVisible() {
@@ -405,7 +407,10 @@ class TranslationViewModel @Inject constructor(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                _connectionTestState.value = TranslationSectionState.Error(error.message ?: "Connection failed.")
+                _connectionTestState.value = TranslationSectionState.Error(
+                    message = error.message ?: "Connection failed.",
+                    failure = (error as? TranslationException)?.failure,
+                )
             }
         }
     }
@@ -463,6 +468,7 @@ class TranslationViewModel @Inject constructor(
                 includeSurroundingContext = currentSettings.includeSurroundingContext,
                 targetLanguageCode = currentSettings.targetLanguageCode,
                 endpointUrl = currentSettings.effectiveEndpointUrl,
+                explainInSimpleJapanese = currentSettings.explainInSimpleJapanese,
             )
             val cached = runCatching { cache.get(key) }.getOrNull() ?: return@launch
             if (requestGeneration.get() != generation) return@launch
@@ -487,6 +493,7 @@ class TranslationViewModel @Inject constructor(
         generation: Long,
         forceRefresh: Boolean,
     ) {
+        val run = llmRun.incrementAndGet()
         try {
             val cacheKey = TranslationCache.cacheKey(
                 request = request,
@@ -496,6 +503,7 @@ class TranslationViewModel @Inject constructor(
                 includeSurroundingContext = currentSettings.includeSurroundingContext,
                 targetLanguageCode = currentSettings.targetLanguageCode,
                 endpointUrl = currentSettings.effectiveEndpointUrl,
+                explainInSimpleJapanese = currentSettings.explainInSimpleJapanese,
             )
             if (!forceRefresh) {
                 val cached = runCatching { cache.get(cacheKey) }.getOrNull()
@@ -520,7 +528,21 @@ class TranslationViewModel @Inject constructor(
                 includeGrammarNotes = currentSettings.includeGrammarNotes,
                 includeSurroundingContext = currentSettings.includeSurroundingContext,
                 targetLanguageCode = currentSettings.targetLanguageCode,
+                explainInSimpleJapanese = currentSettings.explainInSimpleJapanese,
+                onPartial = { partial ->
+                    // Partial text arrives on a network thread; drop it once this run is superseded.
+                    if (requestGeneration.get() == generation && llmRun.get() == run) {
+                        _sheetState.update { state ->
+                            if (requestGeneration.get() == generation && llmRun.get() == run) {
+                                state.copy(llmState = TranslationSectionState.Success(partial))
+                            } else {
+                                state
+                            }
+                        }
+                    }
+                },
             )
+            // Only the final, complete answer is cached; partial results never reach the cache.
             cache.put(cacheKey, result)
             _cacheCount.value = runCatching { cache.size() }.getOrDefault(_cacheCount.value)
             if (requestGeneration.get() != generation) return
@@ -530,7 +552,12 @@ class TranslationViewModel @Inject constructor(
         } catch (error: Exception) {
             if (requestGeneration.get() != generation) return
             _sheetState.update {
-                it.copy(llmState = TranslationSectionState.Error(error.message ?: "AI translation failed."))
+                it.copy(
+                    llmState = TranslationSectionState.Error(
+                        message = error.message ?: "AI translation failed.",
+                        failure = (error as? TranslationException)?.failure,
+                    ),
+                )
             }
         }
     }

@@ -106,6 +106,15 @@ internal fun TranslationSettingsView(
                                 viewModel.updateSettings { it.copy(enabled = enabled) }
                             },
                         )
+                        GroupDivider()
+                        ReaderSheetSwitchRow(
+                            label = stringResource(R.string.translation_try_first),
+                            supportingText = stringResource(R.string.translation_try_first_description),
+                            checked = settings.tryFirst,
+                            onCheckedChange = { tryFirst ->
+                                viewModel.updateSettings { it.copy(tryFirst = tryFirst) }
+                            },
+                        )
                     }
                 }
 
@@ -209,6 +218,16 @@ internal fun TranslationSettingsView(
                                 checked = settings.includeGrammarNotes,
                                 onCheckedChange = { includeNotes ->
                                     viewModel.updateSettings { it.copy(includeGrammarNotes = includeNotes) }
+                                },
+                            )
+                            GroupDivider()
+                            ReaderSheetSwitchRow(
+                                label = stringResource(R.string.translation_ai_simple_japanese),
+                                supportingText = stringResource(R.string.translation_ai_simple_japanese_description),
+                                checked = settings.explainInSimpleJapanese,
+                                enabled = settings.includeGrammarNotes,
+                                onCheckedChange = { simple ->
+                                    viewModel.updateSettings { it.copy(explainInSimpleJapanese = simple) }
                                 },
                             )
                             GroupDivider()
@@ -407,7 +426,7 @@ internal fun TranslationSettingsView(
                                         )
                                     }
                                     is TranslationSectionState.Error -> {
-                                        ReaderSheetErrorMessage(test.message)
+                                        TranslationErrorMessage(test)
                                     }
                                     else -> Unit
                                 }

@@ -43,6 +43,10 @@ data class TranslationSettings(
     val includeGrammarNotes: Boolean = true,
     val includeSurroundingContext: Boolean = true,
     val targetLanguageCode: String = "en",
+    /** Hide translations behind a "Show translation" tap so the reader tries the Japanese first. */
+    val tryFirst: Boolean = false,
+    /** Write the AI's grammar notes in やさしい日本語 instead of English. The translation is unchanged. */
+    val explainInSimpleJapanese: Boolean = false,
 ) {
     val activeEncryptedApiKey: String
         get() = when (llmProvider) {
@@ -80,6 +84,8 @@ data class TranslationRequest(
     val precedingContext: List<String> = emptyList(),
     val followingContext: List<String> = emptyList(),
     val sourceLanguageId: String = "ja",
+    /** A wider, stable slice of the chapter for the AI (prompt-cache friendly). Empty when not available. */
+    val chapterPassage: String = "",
 )
 
 data class LlmTranslationResult(
@@ -87,6 +93,8 @@ data class LlmTranslationResult(
     val notes: String? = null,
     val model: String,
     val fromCache: Boolean = false,
+    /** True while the answer is still streaming in; such results are never cached. */
+    val streaming: Boolean = false,
 )
 
 sealed interface TranslationSectionState<out T> {
@@ -95,7 +103,8 @@ sealed interface TranslationSectionState<out T> {
     data class Success<T>(val value: T) : TranslationSectionState<T>
     data object NeedsModelDownload : TranslationSectionState<Nothing>
     data object NotConfigured : TranslationSectionState<Nothing>
-    data class Error(val message: String) : TranslationSectionState<Nothing>
+    /** [failure] picks a plain-language explanation in the UI; [message] keeps the technical detail. */
+    data class Error(val message: String, val failure: TranslationFailure? = null) : TranslationSectionState<Nothing>
 }
 
 enum class OfflineModelStatus {
@@ -112,7 +121,36 @@ data class SentenceTranslationUiState(
     val llmState: TranslationSectionState<LlmTranslationResult> = TranslationSectionState.Idle,
     val offlineModelDownloading: Boolean = false,
     val showContext: Boolean = false,
-)
+    /** "Try first" mode was on when this sentence opened. */
+    val tryFirst: Boolean = false,
+    /** The reader tapped "Show translation" for this sentence. */
+    val revealed: Boolean = false,
+) {
+    /** True while translations stay hidden; they still load in the background so the tap is instant. */
+    val translationHidden: Boolean
+        get() = tryFirst && !revealed
+
+    fun reveal(): SentenceTranslationUiState = copy(revealed = true)
+
+    /** Applies the loaded "Try first" setting without hiding a translation the reader already revealed. */
+    fun withTryFirst(enabled: Boolean): SentenceTranslationUiState = copy(tryFirst = enabled)
+
+    companion object {
+        fun opened(
+            request: TranslationRequest,
+            tryFirst: Boolean,
+            offlineModelDownloading: Boolean,
+        ): SentenceTranslationUiState = SentenceTranslationUiState(
+            request = request,
+            offlineState = TranslationSectionState.Loading,
+            llmState = TranslationSectionState.Idle,
+            offlineModelDownloading = offlineModelDownloading,
+            showContext = false,
+            tryFirst = tryFirst,
+            revealed = false,
+        )
+    }
+}
 
 enum class TranslationFailure {
     Configuration,
@@ -122,6 +160,10 @@ enum class TranslationFailure {
     Network,
     InvalidResponse,
     ModelUnavailable,
+    Refused,
+    Offline,
+    Billing,
+    Overloaded,
 }
 
 class TranslationException(

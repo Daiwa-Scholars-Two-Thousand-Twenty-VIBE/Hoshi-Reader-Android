@@ -39,7 +39,7 @@ Resolve conflicts by taking upstream's version and re-adding the Shiori hook.
 | `navigation/MainShellSceneDecorator.kt` | Comic routes count as Books tab |
 | `features/bookshelf/BookshelfView.kt`, `BookshelfHomeControls.kt` | `onOpenComics` parameter and the "Open Manga & PDFs" menu item |
 | `features/settings/AdvancedSettingsView.kt` | Sentence Translation settings row and destination |
-| `features/reader/ReaderWebView.kt` | Translation view model, `TranslateSentence` bridge message, translation sheet |
+| `features/reader/ReaderWebView.kt` | Translation view model, `TranslateSentence` bridge message, translation sheet (its callbacks, including `onRevealTranslation` for "Try first") |
 | `features/reader/ReaderLookupPopupBridge.kt`, `ReaderLookupPopupLayer.kt` | `translateVisible` / `translateAvailable` flags, `translateSentence` message |
 | `features/dictionary/LookupPopupStack.kt`, `DictionarySearchView.kt`, `ProcessTextLookupActivity.kt` | Pass-through of the translate flag |
 | `assets/hoshi-web/popup/reader-popup-host.js` (+ `icons/translate.svg`) | Translate button in the popup action bar |
