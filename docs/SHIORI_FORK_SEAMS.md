@@ -8,7 +8,7 @@ Check the live list any time:
 
 ```sh
 git fetch upstream
-git diff --stat upstream/main -- . ':!docs' ':!tools/shiori-mokuro' ':!**/features/translation' ':!**/features/comic' ':!**/features/study' ':!**/shiori' ':!**/strings_shiori.xml'
+git diff --stat upstream/main -- . ':!docs' ':!tools/shiori-mokuro' ':!**/features/translation' ':!**/features/comic' ':!**/features/study' ':!**/features/news' ':!**/shiori' ':!**/strings_shiori.xml'
 ```
 
 ## Shiori-owned (never in upstream, never conflict)
@@ -18,6 +18,7 @@ git diff --stat upstream/main -- . ':!docs' ':!tools/shiori-mokuro' ':!**/featur
 | `app/src/main/java/moe/antimony/hoshi/features/translation/` | Sentence translation (ML Kit offline, Claude / OpenRouter / custom AI) |
 | `app/src/main/java/moe/antimony/hoshi/features/comic/` | CBZ / image folder / PDF reader, Mokuro, OCR |
 | `app/src/main/java/moe/antimony/hoshi/features/study/` | Study sync: reading time and "Send to Captures" into the N2 drill's gist (`shiori-reading-log.json`, `shiori-captures.json`), its settings screen and daily WorkManager job |
+| `app/src/main/java/moe/antimony/hoshi/features/news/` | Daily NHK news: reads NHK ONE's RSS feeds (headlines and leads only), writes one EPUB 3 issue per day, imports it through `BookshelfRepository.importBook` onto the ニュース shelf, keeps the last 3 issues (deletes only books in its own ledger whose folder, id and `shiori-nhk-news-<date>.epub` file still match, and not one opened in the last 12 hours), its settings screen, daily WorkManager job and app-foreground check |
 | `app/src/main/java/moe/antimony/hoshi/shiori/` | Shiori Hilt bindings, preview APK names, `KeystoreTextCipher` (Keystore AES-GCM shared by translation keys and the study-sync token), other glue |
 | `tools/shiori-mokuro/` | Legion CLI: runs Mokuro (CPU) on a manga volume and packs a `.cbz` with the `.mokuro` embedded for Shiori's comic import |
 | `app/src/main/res/values*/strings_shiori.xml` | All Shiori UI text (English + Simplified Chinese) |
@@ -52,7 +53,9 @@ Resolve conflicts by taking upstream's version and re-adding the Shiori hook.
 | `di/HoshiBindingsModule.kt` | One line: `StatisticsRepository` is bound to `shiori/ShioriStatisticsRepository`, which wraps upstream's `AndroidStatisticsRepository` and adds manga reading sessions (`Comics/statistics/`) |
 | `features/dictionary/ProcessTextLookupActivity.kt` | Manga mining (2 lines, marked `// Shiori`): `rememberComicMiningContext()` reads the comic reader's intent extras, and the first popup goes through `ComicLookupExtras.applyTo` so a mined card gets the bubble as `{sentence}`, the book title as `{document-title}` and the cropped bubble as `{book-cover}`. Logic lives in `features/comic/ComicAnkiMining.kt` |
 | `features/backup/HoshiBackupRepository.kt` | Manga in Books backups (3 lines, marked `// Shiori`): a `ComicBackup` constructor parameter (defaults to `ComicBackup.standalone(filesDir, ioDispatcher)` for the file-only constructors), one call after `exportBooksFolder` and one after `reconcileRestoredBookMetadata`. The comic library travels as one regular root-level file (`shiori_comics.zip`, entry comment `moe.antimony.hoshi.shiori.comics.v1`), so upstream builds restore the EPUBs and leave that file in `Books/`. Logic lives in `features/comic/ComicBackup.kt` |
-| `features/settings/AdvancedSettingsView.kt` | Sentence Translation and Study Sync rows, their destinations, the `Study` icon (each marked `// Shiori`) |
+| `features/settings/AdvancedSettingsView.kt` | Sentence Translation, Study Sync and NHK News rows, their destinations, the `Study` and `News` icons (each marked `// Shiori`) |
+| `HoshiApplication.kt` | One line in `onCreate`: `features.news.NewsStartup.register(this)` (schedules the daily NHK news job and registers the app-foreground check) |
+| `docs/CHANGELOG.md` | NHK News line in `[Unreleased]` → Added. On conflict keep upstream's lines and re-add ours |
 | `features/reader/ReaderWebView.kt` | Translation view model, `TranslateSentence` bridge message, translation sheet (its callbacks, including `onRevealTranslation` for "Try first", and `captureSource = book.title` for Send to Captures) |
 | `features/reader/ReaderLookupPopupBridge.kt`, `ReaderLookupPopupLayer.kt` | `translateVisible` / `translateAvailable` flags, `translateSentence` message |
 | `features/dictionary/LookupPopupStack.kt`, `DictionarySearchView.kt`, `ProcessTextLookupActivity.kt` | Pass-through of the translate flag |
@@ -62,7 +65,7 @@ Resolve conflicts by taking upstream's version and re-adding the Shiori hook.
 | `tools/publish-preview.py` | `APK_PREFIX`, `APK_ABIS`, `RELEASE_NAME` constants instead of literals, so `tools/shiori-publish-preview.py` can reuse it |
 | `.github/workflows/android-ci.yml` | Uploads the `shiori-apk` artifact; Gradle heap 6 GB + Kotlin daemon 3 GB (the 4 GB heap ran out in `:app:packageDebug`) |
 | `.github/workflows/release-apk.yml` | Gated to the upstream repo (Shiori uses `shiori-release.yml`) |
-| Tests: `AdvancedSettingsRowsTest` (Study Sync row), `MainShellSceneDecoratorTest`, `GitHubReleaseUpdateRepositoryTest`, diagnostics tests, `reader-popup-host.test.mjs` | Match the hooks above (`tools/tests/test_publish_preview.py` passes unchanged) |
+| Tests: `AdvancedSettingsRowsTest` (Study Sync and NHK News rows), `MainShellSceneDecoratorTest`, `GitHubReleaseUpdateRepositoryTest`, diagnostics tests, `reader-popup-host.test.mjs` | Match the hooks above (`tools/tests/test_publish_preview.py` passes unchanged) |
 
 Keep this table current when adding a hook. A new hook in an upstream file is the last
 resort: prefer a Shiori-owned file plus a one-line call.
@@ -80,4 +83,6 @@ resort: prefer a Shiori-owned file plus a one-line call.
 | `ProcessTextLookupActivity`, `LookupPopupItem`, `LookupPopupState`, `AnkiMiningContext` (`sentence`, `sentenceOffset`, `documentTitle`, `coverPath`) | `features/comic/ComicAnkiMining.kt` (manga cards go through Hoshi's own Anki pipeline and field mapping) |
 | `HoshiBackupRepository` (Books export and restore flow), `remapBooksRestoreEntryName` | `features/comic/ComicBackup.kt` |
 | `BookStatisticsStore.loadSnapshot()`, `StoredBookStatistics.days`, `StatisticsDay`, `ReadingSession` | `features/study/StudySyncService.kt` (`HoshiReadingSessionsSource`): per-session reading time for the reading log |
-| `StaticSettingsDetailScaffold`, `GroupCard`, `GroupDivider`, `SectionTitle`, `HoshiButton` | Study Sync settings screen |
+| `StaticSettingsDetailScaffold`, `GroupCard`, `GroupDivider`, `SectionTitle`, `HoshiButton` | Study Sync and NHK News settings screens |
+| `BookshelfRepository.importBook`, `createShelf`, `deleteBook`; `BookRepository.loadBookEntry`, `loadAllBooks`, `loadMetadata`; `BookMetadata.epub` | `features/news/NhkNewsService.kt` (`BookshelfNewsLibrary`): news issues are normal library books. Import relies on Hoshi keeping one book per title (an existing title returns the existing book) |
+| `EpubBookParser`, `readPackedEpubAuthor` | `NewsEpubWriterTest` checks issues parse as Japanese books by NHK |

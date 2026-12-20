@@ -17,6 +17,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Remove EPUBs from your device and Hoshi Drive when marking books as read or editing a completion date, while keeping covers and reading history.
 - Delete local copies of several books at once when their EPUBs are available on Hoshi Drive.
 - Boost or reduce playback volume for individual audiobooks. ([#181](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/181))
+- Shiori: get a short NHK news issue (headlines and lead paragraphs) on the **ニュース** shelf each morning to read offline like any book, keeping the last three days, with an on/off switch and **Get today's news** in **Settings → Advanced → NHK News**.
 
 ### Changed
 

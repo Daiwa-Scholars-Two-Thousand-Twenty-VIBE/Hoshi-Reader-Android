@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss xmlns:nhknews="http://news.web.nhk/rss/rss2.0/modules/nhknews/" version="2.0">
+  <channel>
+    <title>NHKONEニュース|社会</title>
+    <description>日本放送協会 NHKONEニュース</description>
+    <link>https://news.web.nhk/newsweb/</link>
+    <item>
+      <title>架空市 新しい市立図書館が開館</title>
+      <link>https://news.web.nhk/newsweb/na/nd-20261220test0001</link>
+      <guid isPermaLink="true">https://news.web.nhk/newsweb/na/nd-20261220test0001</guid>
+      <description>架空市で20日、新しい市立図書館が開館しました。開館前から多くの市民が列を作り、午前9時の開館とともに次々と館内に入っていきました。</description>
+      <pubDate>Sun, 20 Dec 2026 13:55:22 +0900</pubDate>
+      <nhknews:new>false</nhknews:new>
+    </item>
+    <item>
+      <title>架空県試験市 交差点で車が歩行者をはねる 3人搬送</title>
+      <link>https://news.web.nhk/newsweb/na/nd-20261220test0007</link>
+      <guid isPermaLink="true">https://news.web.nhk/newsweb/na/nd-20261220test0007</guid>
+      <description>警察と消防によりますと、20日午前11時40分ごろ架空県試験市の交差点で車が歩行者をはね、3人が病院に運ばれたということです。
+
+詳しいけがの状況などは分かっていません。
+
+警察と消防…</description>
+      <pubDate>Sun, 20 Dec 2026 13:16:00 +0900</pubDate>
+      <nhknews:new>false</nhknews:new>
+    </item>
+    <item>
+      <title>【動画】テストニュースまとめ（12月20日）</title>
+      <link>https://news.web.nhk/newsweb/na/nd-20261219test0008</link>
+      <guid isPermaLink="true">https://news.web.nhk/newsweb/na/nd-20261219test0008</guid>
+      <description>これまでに入っているニュースを、まとめて1分の動画でお伝えします。
+
+（データ放送では動画をご覧いただけません）</description>
+      <pubDate>Sun, 20 Dec 2026 14:24:53 +0900</pubDate>
+      <nhknews:new>false</nhknews:new>
+    </item>
+    <item>
+      <title>架空町 駅前の再開発計画まとまる</title>
+      <link>https://news.web.nhk/newsweb/na/nd-20261219test0009</link>
+      <guid isPermaLink="true">https://news.web.nhk/newsweb/na/nd-20261219test0009</guid>
+      <description>架空町は、駅前の再開発について、商業施設と公園を組み合わせた計画をまとめました。来年度に工事を始める方針です。</description>
+      <pubDate>Sun, 20 Dec 2026 07:27:00 +0900</pubDate>
+      <nhknews:new>false</nhknews:new>
+    </item>
+  </channel>
+</rss>

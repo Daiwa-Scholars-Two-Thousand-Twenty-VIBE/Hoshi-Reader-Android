@@ -13,6 +13,7 @@ import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Storage
@@ -38,6 +39,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.features.audio.AudioSettingsView
 import moe.antimony.hoshi.features.backup.BackupSettingsView
+import moe.antimony.hoshi.features.news.NewsSettingsView
 import moe.antimony.hoshi.features.sasayaki.SasayakiSettingsView
 import moe.antimony.hoshi.features.study.StudySyncSettingsView
 import moe.antimony.hoshi.features.translation.TranslationSettingsView
@@ -90,6 +92,10 @@ fun AdvancedSettingsView(
     }
     if (destination == AdvancedDestination.StudySync) { // Shiori
         StudySyncSettingsView(onClose = { destination = null }, modifier = modifier)
+        return
+    }
+    if (destination == AdvancedDestination.News) { // Shiori
+        NewsSettingsView(onClose = { destination = null }, modifier = modifier)
         return
     }
 
@@ -155,6 +161,7 @@ internal enum class AdvancedDestination {
     Tts,
     Translation,
     StudySync, // Shiori
+    News, // Shiori
     Backup,
     Syncing,
     BookCoverWallpaper,
@@ -166,6 +173,7 @@ internal enum class AdvancedSettingsIcon {
     Waveform,
     Translate,
     Study, // Shiori
+    News, // Shiori
     Cloud,
     ExternalDrive,
     Wallpaper,
@@ -203,6 +211,7 @@ internal fun advancedSettingsSections(): List<AdvancedSettingsSection> =
                 ),
                 // Shiori
                 AdvancedSettingsRow(titleRes = R.string.study_sync_title, destination = AdvancedDestination.StudySync, icon = AdvancedSettingsIcon.Study),
+                AdvancedSettingsRow(titleRes = R.string.news_title, destination = AdvancedDestination.News, icon = AdvancedSettingsIcon.News),
             ),
         ),
         AdvancedSettingsSection(
@@ -241,6 +250,7 @@ private fun AdvancedSettingsIcon.imageVector(): ImageVector =
         AdvancedSettingsIcon.Waveform -> Icons.Rounded.GraphicEq
         AdvancedSettingsIcon.Translate -> Icons.Rounded.Translate
         AdvancedSettingsIcon.Study -> Icons.Rounded.School // Shiori
+        AdvancedSettingsIcon.News -> Icons.Rounded.Newspaper // Shiori
         AdvancedSettingsIcon.Cloud -> Icons.Rounded.Cloud
         AdvancedSettingsIcon.ExternalDrive -> Icons.Rounded.Storage
         AdvancedSettingsIcon.Wallpaper -> Icons.Rounded.Wallpaper

@@ -134,4 +134,27 @@
     <string name="captures_send">发送到 Captures</string>
     <string name="captures_sent">已发送到 Captures</string>
     <string name="captures_failed">无法保存到 Captures</string>
+    <string name="news_title">NHK 新闻</string>
+    <string name="news_intro">Shiori 每天早上把一份简短的 NHK 新闻（标题和导语）放到“%1$s”书架。它和其他书一样可离线阅读，支持查词、Captures 和阅读时间统计。保留最近 3 天。</string>
+    <string name="news_enabled">每日 NHK 新闻</string>
+    <string name="news_enabled_description">联网时在 5:30 左右获取；打开 Shiori 时如果缺少今天的一期也会获取。</string>
+    <string name="news_get_today">获取今天的新闻</string>
+    <string name="news_fetching">正在获取…</string>
+    <string name="news_status_none">尚未获取任何一期。</string>
+    <plurals name="news_status_latest">
+        <item quantity="other">最新：%1$s，%2$d 条。</item>
+    </plurals>
+    <string name="news_status_fetched_at">上次获取：%1$s。</string>
+    <plurals name="news_result_added">
+        <item quantity="other">已添加今天的一期：%1$d 条。</item>
+    </plurals>
+    <string name="news_result_already">今天的一期已在“%1$s”书架上。</string>
+    <string name="news_error_offline">无法连接 NHK，设备似乎处于离线状态。已保存的各期会保留。</string>
+    <string name="news_error_feed">无法读取 NHK 新闻源：%1$s</string>
+    <string name="news_error_no_stories">NHK 新闻源中没有近期新闻。</string>
+    <string name="news_error_title_taken">书库中已有一本与今天这期同名的书，因此没有添加。</string>
+    <string name="news_error_library">无法把这一期添加到书库：%1$s</string>
+    <string name="news_background_hint">Boox 等墨水屏设备可能会在夜间暂停后台任务。如果缺少今天的一期，请出门前连上 Wi-Fi 打开一次 Shiori，或点“获取今天的新闻”。</string>
+    <string name="news_fetch_failed">获取 NHK 新闻失败</string>
+    <string name="news_cleanup_failed">删除旧的 NHK 新闻失败</string>
 </resources>

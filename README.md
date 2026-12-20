@@ -133,6 +133,7 @@ Shiori inherits Hoshi Reader Android's complete feature set:
 - All books, manga, PDFs, dictionaries, reading stats, and cached translations stay locally on your device.
 - **Offline ML Kit translation & OCR** run 100% on-device after downloading the language model.
 - **AI translation & Vision OCR** only send the selected sentence/context or cropped image region to the provider you configure (Claude API, OpenRouter, or your own custom endpoint). Your API keys are encrypted locally using Android Keystore and are never logged or sent anywhere else.
+- **Daily NHK News** (on by default) downloads NHK's public RSS feeds (headlines and lead paragraphs) and saves them as a local book; nothing about you or your library is sent. Turn it off in **Settings → Advanced → NHK News**.
 
 ---
 
