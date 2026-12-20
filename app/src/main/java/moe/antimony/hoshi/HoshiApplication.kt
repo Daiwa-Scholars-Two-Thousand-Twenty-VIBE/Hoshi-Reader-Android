@@ -70,6 +70,7 @@ class HoshiApplication : Application(), Configuration.Provider, SingletonImageLo
         dictionaryAutoUpdateScheduler.get().registerProcessForegroundChecks()
         googleDriveSyncLifecycle.get().register()
         ankiQueueLifecycle.get().register()
+        moe.antimony.hoshi.features.news.NewsStartup.register(this) // Shiori: daily NHK news issue
     }
 
     override fun newImageLoader(context: Context): ImageLoader =

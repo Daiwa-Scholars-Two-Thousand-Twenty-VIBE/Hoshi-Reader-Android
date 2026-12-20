@@ -87,6 +87,16 @@ class ShioriSmokeTest {
     }
 
     @Test
+    fun nhkNewsSettingsOpenOffline() {
+        waitFor(By.text(string("main_tab_settings")), "the Settings tab").click()
+        scrollTo(By.text(string("settings_advanced")), "Settings → Advanced").click()
+        scrollTo(By.text(string("news_title")), "Advanced → NHK News").click()
+        // Offline: the page loads with its switch and the manual action, and no error dialog.
+        scrollTo(By.text(string("news_enabled")), "the daily NHK news switch")
+        scrollTo(By.text(string("news_get_today")), "the Get today's news button")
+    }
+
+    @Test
     fun cbzImportsOpensAndTurnsPage() {
         val title = "shiori-smoke-${System.currentTimeMillis()}"
         val cbz = writeCbz(File(context.cacheDir, "$title.cbz"), pages = 3)

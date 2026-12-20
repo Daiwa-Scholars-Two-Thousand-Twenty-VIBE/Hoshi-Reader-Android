@@ -134,4 +134,29 @@
     <string name="captures_send">Send to Captures</string>
     <string name="captures_sent">Sent to Captures</string>
     <string name="captures_failed">Could not save to Captures</string>
+    <string name="news_title">NHK News</string>
+    <string name="news_intro">Each morning Shiori puts a short NHK news issue (headlines and lead paragraphs) on the %1$s shelf. It reads offline like any other book, with dictionary lookups, Captures and reading time. The last 3 days are kept.</string>
+    <string name="news_enabled">Daily NHK news</string>
+    <string name="news_enabled_description">Fetches around 5:30 when online, and when you open Shiori if today\'s issue is missing.</string>
+    <string name="news_get_today">Get today\'s news</string>
+    <string name="news_fetching">Fetching…</string>
+    <string name="news_status_none">No issue fetched yet.</string>
+    <plurals name="news_status_latest">
+        <item quantity="one">Latest: %1$s, %2$d story.</item>
+        <item quantity="other">Latest: %1$s, %2$d stories.</item>
+    </plurals>
+    <string name="news_status_fetched_at">Last fetched %1$s.</string>
+    <plurals name="news_result_added">
+        <item quantity="one">Added today\'s issue: %1$d story.</item>
+        <item quantity="other">Added today\'s issue: %1$d stories.</item>
+    </plurals>
+    <string name="news_result_already">Today\'s issue is already on the %1$s shelf.</string>
+    <string name="news_error_offline">Could not reach NHK. You seem to be offline. Your saved issues are kept.</string>
+    <string name="news_error_feed">NHK\'s news feed could not be read: %1$s</string>
+    <string name="news_error_no_stories">NHK\'s feeds had no recent stories.</string>
+    <string name="news_error_title_taken">Another book in your library already has today\'s issue title, so nothing was added.</string>
+    <string name="news_error_library">The issue could not be added to the library: %1$s</string>
+    <string name="news_background_hint">E-ink tablets such as Boox can pause background work overnight. If today\'s issue is missing, open Shiori once on Wi-Fi before you leave, or tap Get today\'s news.</string>
+    <string name="news_fetch_failed">NHK news fetch failed</string>
+    <string name="news_cleanup_failed">Removing an old NHK news issue failed</string>
 </resources>

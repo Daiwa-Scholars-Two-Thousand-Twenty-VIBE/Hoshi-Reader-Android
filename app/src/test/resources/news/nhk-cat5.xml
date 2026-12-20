@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss xmlns:nhknews="http://news.web.nhk/rss/rss2.0/modules/nhknews/" version="2.0">
+  <channel>
+    <title>NHKONEニュース|経済</title>
+    <description>日本放送協会 NHKONEニュース</description>
+    <link>https://news.web.nhk/newsweb/</link>
+    <item>
+      <title>架空市 新しい市立図書館が開館</title>
+      <link>https://news.web.nhk/newsweb/na/nd-20261220test0001</link>
+      <guid isPermaLink="true">https://news.web.nhk/newsweb/na/nd-20261220test0001</guid>
+      <description>架空市で20日、新しい市立図書館が開館しました。開館前から多くの市民が列を作り、午前9時の開館とともに次々と館内に入っていきました。</description>
+      <pubDate>Sun, 20 Dec 2026 13:55:22 +0900</pubDate>
+      <nhknews:new>false</nhknews:new>
+    </item>
+    <item>
+      <title>架空商事 来年度の採用計画を発表</title>
+      <link>https://news.web.nhk/newsweb/na/nd-20261219test0002</link>
+      <guid isPermaLink="true">https://news.web.nhk/newsweb/na/nd-20261219test0002</guid>
+      <description>架空商事は、来年度の新卒採用を今年度より2割増やす計画を発表しました。人手不足が続くなか、IT分野の人材確保を急ぐ考えです。</description>
+      <pubDate>Sat, 19 Dec 2026 19:58:00 +0900</pubDate>
+      <nhknews:new>false</nhknews:new>
+    </item>
+    <item>
+      <title>架空銀行 店舗の営業時間を見直しへ</title>
+      <link>https://news.web.nhk/newsweb/na/nd-20261219test0003</link>
+      <guid isPermaLink="true">https://news.web.nhk/newsweb/na/nd-20261219test0003</guid>
+      <description>架空銀行は、利用者の減少が続く一部の店舗について、来年4月から営業時間を短縮すると発表しました。</description>
+      <pubDate>Sat, 19 Dec 2026 16:23:00 +0900</pubDate>
+      <nhknews:new>false</nhknews:new>
+    </item>
+    <item>
+      <title>架空電機 新工場の建設を延期</title>
+      <link>https://news.web.nhk/newsweb/na/nd-20261219test0004</link>
+      <guid isPermaLink="true">https://news.web.nhk/newsweb/na/nd-20261219test0004</guid>
+      <description>架空電機は、需要の見通しが不透明になったとして、予定していた新工場の建設を1年延期すると明らかにしました。</description>
+      <pubDate>Sat, 19 Dec 2026 16:17:00 +0900</pubDate>
+      <nhknews:new>false</nhknews:new>
+    </item>
+    <item>
+      <title>架空中央銀行 政策金利を据え置き</title>
+      <link>https://news.web.nhk/newsweb/na/nd-20261218test0005</link>
+      <guid isPermaLink="true">https://news.web.nhk/newsweb/na/nd-20261218test0005</guid>
+      <description>架空中央銀行は、18日まで開いた会合で政策金利を据え置くことを決めました。物価の動きを慎重に見極める必要があると判断しました。</description>
+      <pubDate>Sat, 19 Dec 2026 05:06:00 +0900</pubDate>
+      <nhknews:new>false</nhknews:new>
+    </item>
+    <item>
+      <title>架空食品 一部製品の出荷を停止</title>
+      <link>https://news.web.nhk/newsweb/na/nd-20261218test0006</link>
+      <guid isPermaLink="true">https://news.web.nhk/newsweb/na/nd-20261218test0006</guid>
+      <description>架空食品は、システムの不具合で一部製品の出荷を停止していると発表しました。復旧の見通しは立っていないということです。</description>
+      <pubDate>Sat, 19 Dec 2026 00:05:04 +0900</pubDate>
+      <nhknews:new>false</nhknews:new>
+    </item>
+  </channel>
+</rss>
